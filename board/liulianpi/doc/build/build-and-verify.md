@@ -220,11 +220,13 @@ touchscreen-inverted-y;     /* Y 反向 */
 
 ## 掌上 UI 验证
 
-镜像默认由 `S99ui` 自动启动 `handheld-ui`（LVGL 9.6.0，fbdev + evdev）。
+镜像默认由 `S99ui` 自动启动 `handheld-ui`（LVGL 9.6.0，DRM/KMS，失败回退 fbdev，evdev 触摸）。
 串口调试命令：
 
 ```sh
 ps | grep handheld-ui
+ls -l /dev/dri/card0 /dev/input/event0
+dmesg | grep -iE "sun4i-drm|atomic|fb0"
 /etc/init.d/S99ui stop      # 停止 UI，回到串口控制台
 /etc/init.d/S99ui start     # 重新启动 UI
 ```

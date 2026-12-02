@@ -6,6 +6,8 @@
   - `package/handheld-ui/`
   - `package/Config.in`
   - `package/lvgl/lv_conf.h`
+  - `package/lvgl/lvgl.mk`
+  - `package/handheld-ui/handheld-ui.mk`
   - `board/liulianpi/f1c100s/liulianpi_defconfig`
 
 ## 目标
@@ -18,7 +20,7 @@
 
 ## rootfs 精简
 
-当前 rootfs 从 6.7MiB 降到 **3,686,400 B（约 3.5MiB）**，余量约 3.5MiB。
+当前 rootfs 从 6.7MiB 降到 **3,690,496 B（约 3.5MiB）**，余量约 3.5MiB。
 
 移除/关闭：
 
@@ -56,7 +58,7 @@ package/handheld-ui/
       usr/bin/ui-supervisor
 ```
 
-`handheld-ui` 依赖 `lvgl` 和 `tinyalsa`，静态链接 `liblvgl.a`。
+`handheld-ui` 依赖 `lvgl`、`tinyalsa` 和 `libdrm`，静态链接 `liblvgl.a`。
 
 ## 开机自启动
 
@@ -74,7 +76,16 @@ S99ui         启动 ui-supervisor
 - `ui-supervisor` 在 UI 崩溃后自动重启
 - UI 正常退出（状态 0）时 supervisor 退出，回到串口控制台
 - 连续失败 5 次后停止重启，保留串口调试
-- UI 启动时等待 `/dev/fb0` 和 `/dev/input/event0`
+- UI 启动时优先等待 `/dev/dri/card0`，失败回退 `/dev/fb0`；同时等待 `/dev/input/event0`
+
+## 显示后端
+
+- 优先使用 LVGL Linux DRM：`/dev/dri/card0`
+- 双 dumb buffer + atomic page flip，避免 fbdev 的全屏 memcpy 和撕裂
+- 启动前打开 DRM fd 并 `drmSetMaster()`，避免 atomic commit 权限问题
+- 保留 `LV_USE_LINUX_FBDEV` 作为回退；DRM 初始化失败自动走 `/dev/fb0`
+- 应用切换保留滑屏，使用 `OVER_LEFT` / `OVER_RIGHT`，旧页面保持静止
+- F1C100s 是 ARM926，全屏滑动仍是软件渲染，合理预期约 20~30fps，不是 60fps
 
 ## 主界面
 
@@ -83,7 +94,7 @@ S99ui         启动 ui-supervisor
 - Dock：设置、文件、时钟、关于
 - 底部 Home Indicator
 - 深色/浅色主题切换（返回桌面生效）
-- 打开应用使用左右滑动动画
+- 打开应用使用 `OVER_LEFT` / `OVER_RIGHT` 滑动动画
 
 应用：
 
@@ -111,8 +122,8 @@ S99ui         启动 ui-supervisor
 
 ```sh
 make liulianpi_defconfig
-output/host/bin/host-make lvgl-rebuild      # lv_conf.h 有变化时
-output/host/bin/host-make handheld-ui
+output/host/bin/host-make lvgl-reconfigure   # CMake/DRM 配置变化时
+output/host/bin/host-make handheld-ui-rebuild
 rm -f output/images/rootfs.* output/images/sysimage-*.img
 output/host/bin/host-make -j$(nproc)
 ```
@@ -129,8 +140,8 @@ ls -l output/images/rootfs.squashfs
 2026-12-02 实测：
 
 ```text
-handheld-ui       693856 B
-rootfs.squashfs   3686400 B（7MiB 限制，余量 3653632 B）
+handheld-ui       702184 B
+rootfs.squashfs   3690496 B（7MiB 限制，余量 3649536 B）
 ```
 
 rootfs 内属主仍为 `root/root`，NOR 布局未变。
@@ -152,6 +163,9 @@ rootfs 内属主仍为 `root/root`，NOR 布局未变。
 - 文件应用能列出 `/mnt/sd`
 - 时钟每秒更新
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
+- UI 启动日志显示后端是 `drm` 还是 `fbdev`
+- `ls -l /dev/dri/card0 /dev/input/event0`
+- `dmesg | grep -iE "sun4i-drm|atomic|fb0"`
 
 ## 已知限制
 
@@ -161,6 +175,8 @@ rootfs 内属主仍为 `root/root`，NOR 布局未变。
 - 文件应用只列目录，不打开文件
 - 没有 RTC，时间依赖 `/root/.hwclock` 和手动设置
 - 中文字体为 1160 字子集，少见的汉字可能显示为空
+- DRM 全屏滑动仍受 ARM926 软件渲染限制，约 20~30fps；不是 60fps
+- DRM 初始化失败会自动回退 fbdev
 - 1024×600 下建议使用简单界面，避免全屏复杂动画
 
 ## 回滚
