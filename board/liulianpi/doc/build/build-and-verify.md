@@ -233,6 +233,12 @@ lvgl-demo
 - 触摸按钮后计数增加，滑块可拖动
 - Ctrl+C 退出，framebuffer console 恢复
 
+建议从串口控制台运行。如果 demo 异常退出后 LCD 控制台没有恢复：
+
+```sh
+echo 1 > /sys/class/vtconsole/vtcon1/bind
+```
+
 如果 UI 被内核日志覆盖，可手动解绑：
 
 ```sh

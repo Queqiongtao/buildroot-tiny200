@@ -165,8 +165,10 @@ audio-test                        # 播放内置测试音
 lvgl-demo
 ```
 
-运行时会临时解绑 framebuffer console，Ctrl+C 退出并恢复。1024×600 简单 UI
-可用，全屏动画会偏慢。详见
+运行时会临时解绑 framebuffer console，Ctrl+C 退出并恢复。建议从串口控制台
+运行；如果异常退出后 LCD 控制台没有恢复，可执行
+`echo 1 > /sys/class/vtconsole/vtcon1/bind`。1024×600 简单 UI 可用，全屏动画
+会偏慢。详见
 [LVGL 变更记录](board/liulianpi/doc/changes/2026-12-02-lvgl.md)。
 
 ### 8. 烧录
