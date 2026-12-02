@@ -28,6 +28,7 @@
 - [变更记录 2026-11-14:SD 卡自动挂载](changes/2026-11-14-sdcard-auto-mount.md)
 - [变更记录 2026-11-14:mp4play 按原始显示尺寸计算几何](changes/2026-11-14-mp4play-original-size-geometry.md)
 - [变更记录 2026-12-02:GT911 电容触摸支持](changes/2026-12-02-gt911-touch.md)
+- [变更记录 2026-12-02:集成 LVGL 9.6.0 与 lvgl-demo](changes/2026-12-02-lvgl.md)
 
 ## 维护约定
 

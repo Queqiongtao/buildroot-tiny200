@@ -218,6 +218,29 @@ touchscreen-inverted-y;     /* Y 反向 */
 0x5d 没有响应时，把 `reg` 改成 `<0x14>` 再试。详细接线和构建说明见
 `../changes/2026-12-02-gt911-touch.md`。
 
+## LVGL 验证
+
+镜像内置 `lvgl-demo`（LVGL 9.6.0，fbdev + evdev）：
+
+```sh
+ls -l /dev/fb0 /dev/input/event0
+lvgl-demo
+```
+
+预期：
+
+- 屏幕出现深色界面，包含标题、按钮、触摸计数和滑块
+- 触摸按钮后计数增加，滑块可拖动
+- Ctrl+C 退出，framebuffer console 恢复
+
+如果 UI 被内核日志覆盖，可手动解绑：
+
+```sh
+echo 0 > /sys/class/vtconsole/vtcon1/bind
+```
+
+详细说明见 `../changes/2026-12-02-lvgl.md`。
+
 ## 烧录
 
 ### 方法一:FEL 全量烧写(推荐,NOR 无需可用 bootloader)

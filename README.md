@@ -156,7 +156,20 @@ audio-test                        # 播放内置测试音
 `./tools/convert-for-f1c100s.sh input.mp4` 转码。详见
 [构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md)。
 
-### 7. 烧录
+### 7. LVGL 图形界面（可选）
+
+镜像内置 `lvgl-demo`，基于 LVGL 9.6.0，使用 `/dev/fb0` 和
+`/dev/input/event0`：
+
+```shell
+lvgl-demo
+```
+
+运行时会临时解绑 framebuffer console，Ctrl+C 退出并恢复。1024×600 简单 UI
+可用，全屏动画会偏慢。详见
+[LVGL 变更记录](board/liulianpi/doc/changes/2026-12-02-lvgl.md)。
+
+### 8. 烧录
 
 #### 方式一：FEL 全量烧写（推荐）
 
@@ -261,6 +274,7 @@ PID 1 以 root 身份运行。若 rootfs 镜像属主错误，`mount` 会失败�
 | 开机显示 | 启用 U-Boot `bmp` 命令，splash 转为 24bpp；内核增加 simplefb 节点 |
 | DRM 修复 | 新增 panel-simple 通用 `"simple-panel"` 支持补丁 `0017`；移植 suniv DEFE/frontend 显示修复 |
 | 音视频播放 | 移植 cedrus H.264 解码，新增 `vdec_selftest`、`mp4play`（H.264 + AAC）与音频测试工具 |
+| 图形界面 | 集成 LVGL 9.6.0 与 `lvgl-demo`（fbdev + evdev） |
 | SD 卡 | 插入后自动挂载 `mmcblk0p1` 到 `/mnt/sd` |
 | 内核日志 | bootargs 增加 `console=tty0`，内核日志同时输出到 LCD |
 | 构建兼容 | 修复 fakeroot 在 glibc ≥2.33 下的 stat 系列 wrapper；补充新版 GCC/CMake 兼容补丁 |
