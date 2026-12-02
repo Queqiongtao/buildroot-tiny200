@@ -138,7 +138,24 @@ grep -c '"simple-panel"' \
 
 完整说明见 [构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md)。
 
-### 6. 烧录
+### 6. 媒体播放（可选）
+
+镜像内置 `mp4play`（H.264 视频 + AAC 音频）、`vdec_selftest`（仅视频）和
+`audio-test`（WAV 播放）。SD 卡插入后自动挂载到 `/mnt/sd`：
+
+```shell
+mp4play /mnt/sd/test.mp4          # 视频 + 音频
+mp4play -m /mnt/sd/test.mp4       # 静音
+mp4play -l /mnt/sd/test.mp4       # 循环
+audio-test                        # 播放内置测试音
+```
+
+支持 H.264 Constrained Baseline + AAC-LC，实时上限 720p；1024×600 为日常格式，
+1080p 只能慢速解码。HEVC 等格式请先在主机用
+`./tools/convert-for-f1c100s.sh input.mp4` 转码。详见
+[构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md)。
+
+### 7. 烧录
 
 #### 方式一：FEL 全量烧写（推荐）
 
@@ -228,7 +245,7 @@ PID 1 以 root 身份运行。若 rootfs 镜像属主错误，`mount` 会失败�
 | `board/liulianpi/f1c100s/` | LiuLianPi 的 Buildroot defconfig、U-Boot defconfig、U-Boot/内核 DTS |
 | `board/liulianpi/doc/` | 板级中文文档：启动、构建、故障复盘、变更记录 |
 | `board/allwinner/generic/` | 共用 U-Boot 环境变量、genimage 布局、`kernel.its`、`preinit`、splash、post-image 脚本 |
-| `board/allwinner/suniv-f1c100s/` | 共用 dtsi、内核 defconfig、内核补丁 `0001`~`0017`、U-Boot 补丁 |
+| `board/allwinner/suniv-f1c100s/` | 共用 dtsi、内核 defconfig、内核补丁 `0001`~`0024`、U-Boot 补丁 |
 | `flashutils/` | 随仓库分发的 FEL/DFU 工具与烧写脚本 |
 | `configs/` | 各板卡的 defconfig 符号链接 |
 | `package/` | Buildroot 软件包及本地兼容性补丁 |
@@ -241,7 +258,9 @@ PID 1 以 root 身份运行。若 rootfs 镜像属主错误，`mount` 会失败�
 | 板级支持 | 新增 LiuLianPi（F1C100s）defconfig、U-Boot DTS、内核 DTS |
 | NOR 布局 | 对齐 16MiB SPI NOR 分区，U-Boot 从 `kernel.itb` 启动 |
 | 开机显示 | 启用 U-Boot `bmp` 命令，splash 转为 24bpp；内核增加 simplefb 节点 |
-| DRM 修复 | 新增 panel-simple 通用 `"simple-panel"` 支持补丁 `0017` |
+| DRM 修复 | 新增 panel-simple 通用 `"simple-panel"` 支持补丁 `0017`；移植 suniv DEFE/frontend 显示修复 |
+| 音视频播放 | 移植 cedrus H.264 解码，新增 `vdec_selftest`、`mp4play`（H.264 + AAC）与音频测试工具 |
+| SD 卡 | 插入后自动挂载 `mmcblk0p1` 到 `/mnt/sd` |
 | 内核日志 | bootargs 增加 `console=tty0`，内核日志同时输出到 LCD |
 | 构建兼容 | 修复 fakeroot 在 glibc ≥2.33 下的 stat 系列 wrapper；补充新版 GCC/CMake 兼容补丁 |
 | 烧录工具 | 随仓库附带 `xfel`、`sunxi-fel`、`mksunxi` 及 FEL/DFU 脚本 |

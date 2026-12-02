@@ -99,9 +99,7 @@ dmesg | grep -iE "sun4i-drm|fb0"      # 有组件 bound 记录
 fb-test -r                            # LCD 全屏红
 ```
 
-## 视频解码验证（cedrus bring-up）
-
-当前仅移植了视频解码链路，音频和完整播放器尚未接入。
+## 音视频播放验证（cedrus / mp4play）
 
 目标机检查：
 
@@ -111,33 +109,81 @@ ls /dev/dri/                          # card0
 dmesg | grep -i cedrus
 ```
 
-准备 SD 卡（VFAT/EXT4），挂载并播放一个 H.264 MP4：
+### SD 卡与测试文件
+
+系统会通过 udev 和 `S99sdcard` 自动把 `mmcblk0p1` 挂载到 `/mnt/sd`
+（VFAT，读写，UTF-8 文件名）。插入后用 `mount | grep /mnt/sd` 确认；
+也可以手动挂载：
 
 ```sh
 mkdir -p /mnt/sd
-mount /dev/mmcblk0p1 /mnt/sd
+mount -t vfat -o rw,noatime,iocharset=utf8 /dev/mmcblk0p1 /mnt/sd
+```
 
-# 注意：U-Boot 会先扫描 SD 卡；作为数据盘时不要在 SD 上放 kernel.itb，
-# 否则可能优先从 SD 启动。
+注意：U-Boot 会先扫描 SD 卡；作为数据盘时不要在 SD 上放 `kernel.itb`，
+否则可能优先从 SD 启动。
 
+### mp4play（视频 + 音频）
+
+```sh
 modetest -M sun4i-drm                 # 查看 plane 序号
-vdec_selftest /mnt/sd/test.mp4
-vdec_selftest -p 1 /mnt/sd/test.mp4   # plane 0 不是视频层时
+mp4play /mnt/sd/test.mp4              # 自动播放视频和 AAC 音频
+mp4play -m /mnt/sd/test.mp4           # 静音，只显示视频
+mp4play -l /mnt/sd/test.mp4           # 循环播放
+mp4play -b 4 /mnt/sd/test.mp4         # 覆盖 capture buffer 数（4..9）
+mp4play -p 1 /mnt/sd/test.mp4         # plane 0 不是视频层时指定 plane
+```
 
-# 如果 fbcon 控制台盖住了视频层，可临时解绑 fbcon：
+显示模式：
+
+```sh
+mp4play -V /mnt/sd/test.mp4           # 默认：按显示尺寸建 FB，裁掉编码 padding
+mp4play -C /mnt/sd/test.mp4           # 回退：coded FB，整体缩小留黑边
+mp4play -F /mnt/sd/test.mp4           # 回退：coded FB，铺满并让 DEFE 裁剪
+```
+
+如果 fbcon 控制台盖住了视频层，可临时解绑：
+
+```sh
 echo 0 > /sys/class/vtconsole/vtcon1/bind
 ```
 
-测试文件建议：
+### 音频自检
 
-- H.264 Constrained Baseline
-- yuv420p
-- 1024×600 或更低
-- 单 slice/帧
-- 恒定帧率
+```sh
+audio-test                            # 播放 /usr/share/audio/test-tone.wav
+audio-test /mnt/sd/test.wav           # 播放指定 WAV
+```
 
-`vdec_selftest` 只验证视频，不会播放音频。详细限制见
-`../changes/2026-11-04-cedrus-video-bringup.md`。
+### 支持范围与限制
+
+- 视频：H.264 Constrained Baseline，yuv420p，单 slice/帧，恒定帧率
+- 音频：AAC-LC 48kHz 立体声；其他音频格式不会播放
+- 实时上限 720p；1024×600 为日常格式，文件和解码负载最小
+- 1080p 可以解码，但约 11~18fps，A/V 会逐渐不同步，不作为支持格式
+- HEVC/VP9/AV1 需要先在主机用 `tools/convert-for-f1c100s.sh` 转码
+
+`vdec_selftest` 仍然保留，用于只验证视频链路：
+
+```sh
+vdec_selftest /mnt/sd/test.mp4
+vdec_selftest -p 1 /mnt/sd/test.mp4
+```
+
+详细限制和转码参数见：
+
+- `../changes/2026-11-04-cedrus-video-bringup.md`
+- `../changes/2026-11-10-mp4play-aac-audio.md`
+- `../changes/2026-11-14-mp4play-1080p-720p-test.md`
+- `../changes/2026-11-14-mp4play-original-size-geometry.md`
+- `../changes/2026-11-14-sdcard-auto-mount.md`
+
+### 共享板级改动说明
+
+cedrus/DEFE 内核补丁和 `linux.defconfig` 位于共享目录
+`board/allwinner/suniv-f1c100s/`，sipeed/widora/hatlab 等 suniv 板也会编入；
+其他板的设备树仍使用 staging cedar 驱动，不会切换到 cedrus。当前仅在
+LiuLianPi 上完成实测。
 
 ## 烧录
 
