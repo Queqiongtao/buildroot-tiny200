@@ -185,6 +185,39 @@ cedrus/DEFE 内核补丁和 `linux.defconfig` 位于共享目录
 其他板的设备树仍使用 staging cedar 驱动，不会切换到 cedrus。当前仅在
 LiuLianPi 上完成实测。
 
+## 触摸验证（GT911）
+
+GT911 接在 I2C0 的 PE11/PE12，INT=PE3，RST=PE9，I2C 地址 0x5d。
+驱动使用内核自带的 `goodix`，已编入内核（不是模块）。
+
+```sh
+dmesg | grep -iE "goodix|gt911|i2c"
+
+i2cdetect -y 0
+# 0x5d 显示 UU 表示 goodix 驱动已绑定；显示 -- 表示芯片没有响应
+
+cat /proc/bus/input/devices
+# 应看到 "Goodix Capacitive TouchScreen" 和 ABS_MT_POSITION_X/Y
+
+evtest /dev/input/eventX
+# 触摸时观察 ABS_MT_SLOT / ABS_MT_POSITION_X/Y
+
+export TSLIB_TSDEVICE=/dev/input/eventX
+ts_test_mt
+# tslib 多点触摸画线测试
+```
+
+如果 X/Y 方向不对，在 `devicetree.dts` 的 `touchscreen@5d` 里加：
+
+```dts
+touchscreen-swapped-x-y;    /* X/Y 交换 */
+touchscreen-inverted-x;     /* X 反向 */
+touchscreen-inverted-y;     /* Y 反向 */
+```
+
+0x5d 没有响应时，把 `reg` 改成 `<0x14>` 再试。详细接线和构建说明见
+`../changes/2026-12-02-gt911-touch.md`。
+
 ## 烧录
 
 ### 方法一:FEL 全量烧写(推荐,NOR 无需可用 bootloader)

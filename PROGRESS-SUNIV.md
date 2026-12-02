@@ -37,6 +37,7 @@
 - Audio Codec: FM-IN, Line-IN
 - IR Receiver
 - Cedar Video Engine
+- Touchscreen Sensor: Goodix GT911 (I2C0 PE11/PE12, INT PE3, RST PE9)
 ## Work-In-Progress && Partially working
 ### Linux Driver:
 - TV(CVBS) Encoder
@@ -45,7 +46,6 @@
 ... below and not mentioned devices.
 ### Linux Driver:
 - DE-interlace **Not familiar**
-- Touchscreen Sensor **Lack of test hardware**
 - Digital Audio **Lack of test hardware**
 - RSB Bus **Lack of test hardware**
 - OWA Bus **Lack of test hardware**

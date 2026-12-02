@@ -36,6 +36,7 @@
 | DRAM | 64MiB |
 | 存储 | 16MiB SPI NOR（Winbond W25Q128，`spi0`，50MHz） |
 | 显示 | 1024×600 RGB LCD（PD0~PD21），背光 GPIO134 |
+| 触摸 | GT911 电容触摸，I2C0（PE11/PE12），INT PE3，RST PE9 |
 | 串口 | ttyS0，115200 |
 | 启动介质 | SPI NOR（也支持 MMC0/MMC1、SPI NAND） |
 
