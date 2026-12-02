@@ -227,6 +227,8 @@ touchscreen-inverted-y;     /* Y 反向 */
 ps | grep handheld-ui
 ls -l /dev/dri/card0 /dev/input/event0
 dmesg | grep -iE "sun4i-drm|atomic|fb0"
+mount -t debugfs none /sys/kernel/debug 2>/dev/null
+cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 /etc/init.d/S99ui stop      # 停止 UI，回到串口控制台
 /etc/init.d/S99ui start     # 重新启动 UI
 ```
@@ -239,6 +241,8 @@ dmesg | grep -iE "sun4i-drm|atomic|fb0"
 - 文件应用能列出 `/mnt/sd`
 - 时钟每秒更新
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
+- 串口没有 `[Error] drmSetMaster failed` 或
+  `[Error] drmModeAtomicCommit failed`
 
 如果 UI 被内核日志覆盖，可手动解绑：
 

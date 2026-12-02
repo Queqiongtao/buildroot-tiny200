@@ -7,6 +7,7 @@
   - `package/Config.in`
   - `package/lvgl/lv_conf.h`
   - `package/lvgl/lvgl.mk`
+  - `package/lvgl/0001-linux-drm-require-master-and-fix-flush.patch`
   - `package/handheld-ui/handheld-ui.mk`
   - `board/liulianpi/f1c100s/liulianpi_defconfig`
 
@@ -20,7 +21,7 @@
 
 ## rootfs 精简
 
-当前 rootfs 从 6.7MiB 降到 **3,690,496 B（约 3.5MiB）**，余量约 3.5MiB。
+当前 rootfs 从 6.7MiB 降到 **3,698,688 B（约 3.5MiB）**，余量约 3.5MiB。
 
 移除/关闭：
 
@@ -82,10 +83,18 @@ S99ui         启动 ui-supervisor
 
 - 优先使用 LVGL Linux DRM：`/dev/dri/card0`
 - 双 dumb buffer + atomic page flip，避免 fbdev 的全屏 memcpy 和撕裂
-- 启动前打开 DRM fd 并 `drmSetMaster()`，避免 atomic commit 权限问题
+- **不要预打开 `card0` 或对额外的 fd 调 `drmSetMaster()`**：DRM master 是
+  per-fd 的，`DRM_IOCTL_MODE_ATOMIC` 只允许 master fd；预打开会让 LVGL
+  自己打开的 fd 变成非 master，首次 commit 返回 `-EACCES`
+- LVGL 在 `drm_setup()` 里对自己的 fd 调 `drmSetMaster()`，失败则回退 fbdev
+- 打开 LVGL `LV_LOG_LEVEL_ERROR` 日志；commit 失败时清空 `req` / `act_buf`，
+  避免 `drm_flush_wait()` 永久阻塞
 - 保留 `LV_USE_LINUX_FBDEV` 作为回退；DRM 初始化失败自动走 `/dev/fb0`
 - 应用切换保留滑屏，使用 `OVER_LEFT` / `OVER_RIGHT`，旧页面保持静止
 - F1C100s 是 ARM926，全屏滑动仍是软件渲染，合理预期约 20~30fps，不是 60fps
+
+故障复盘见
+[`drm-atomic-commit-eacces-not-master.md`](../troubleshooting/drm-atomic-commit-eacces-not-master.md)。
 
 ## 主界面
 
@@ -128,6 +137,16 @@ rm -f output/images/rootfs.* output/images/sysimage-*.img
 output/host/bin/host-make -j$(nproc)
 ```
 
+新增或修改 `package/lvgl/*.patch` 后，Buildroot 只在解压阶段应用补丁，
+需要清理后重编 LVGL：
+
+```sh
+output/host/bin/host-make lvgl-dirclean
+output/host/bin/host-make lvgl
+output/host/bin/host-make handheld-ui-dirclean
+output/host/bin/host-make handheld-ui
+```
+
 ## 验证
 
 ### 构建产物
@@ -140,8 +159,8 @@ ls -l output/images/rootfs.squashfs
 2026-12-02 实测：
 
 ```text
-handheld-ui       702184 B
-rootfs.squashfs   3690496 B（7MiB 限制，余量 3649536 B）
+handheld-ui       714476 B
+rootfs.squashfs   3698688 B（7MiB 限制，余量 3641344 B）
 ```
 
 rootfs 内属主仍为 `root/root`，NOR 布局未变。
@@ -166,6 +185,15 @@ rootfs 内属主仍为 `root/root`，NOR 布局未变。
 - UI 启动日志显示后端是 `drm` 还是 `fbdev`
 - `ls -l /dev/dri/card0 /dev/input/event0`
 - `dmesg | grep -iE "sun4i-drm|atomic|fb0"`
+- 没有 `[Error] drmModeAtomicCommit failed` 或 `drmSetMaster failed` 日志
+
+确认 DRM master 在 UI 自己的 fd 上：
+
+```sh
+mount -t debugfs none /sys/kernel/debug 2>/dev/null
+cat /sys/kernel/debug/dri/0/clients
+# 输出中 handheld-ui 行的 master 应为 y
+```
 
 ## 已知限制
 
@@ -177,6 +205,8 @@ rootfs 内属主仍为 `root/root`，NOR 布局未变。
 - 中文字体为 1160 字子集，少见的汉字可能显示为空
 - DRM 全屏滑动仍受 ARM926 软件渲染限制，约 20~30fps；不是 60fps
 - DRM 初始化失败会自动回退 fbdev
+- DRM master 是 per-fd 的，UI 不要再预打开 `card0`；否则 LVGL 的 atomic
+  commit 会因非 master 返回 `-EACCES`
 - 1024×600 下建议使用简单界面，避免全屏复杂动画
 
 ## 回滚

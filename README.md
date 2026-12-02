@@ -292,6 +292,7 @@ PID 1 以 root 身份运行。若 rootfs 镜像属主错误，`mount` 会失败�
 - [构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md)
 - [故障复盘：rootfs 属主错误导致系统以非 root 启动](board/liulianpi/doc/troubleshooting/rootfs-uid1000-setuid-busybox.md)
 - [故障复盘：sun4i-drm 不注册（panel compatible 无匹配）](board/liulianpi/doc/troubleshooting/drm-not-binding-simple-panel-compatible.md)
+- [故障复盘：DRM atomic commit 返回 -EACCES（master 在错误的 fd 上）](board/liulianpi/doc/troubleshooting/drm-atomic-commit-eacces-not-master.md)
 - [变更记录 2026-10-18](board/liulianpi/doc/changes/2026-10-18-rootfs-ownership-splash-simplefb.md)
 
 驱动支持进度见：

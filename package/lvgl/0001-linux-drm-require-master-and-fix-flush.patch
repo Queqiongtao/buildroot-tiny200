@@ -1,0 +1,38 @@
+--- a/src/drivers/display/drm/lv_linux_drm.c
++++ b/src/drivers/display/drm/lv_linux_drm.c
+@@ -485,6 +485,7 @@
+     if(ret) {
+         LV_LOG_ERROR("drmModeAtomicCommit failed: %s (%d)", strerror(errno), errno);
+         drmModeAtomicFree(drm_dev->req);
++        drm_dev->req = NULL;
+         return ret;
+     }
+ 
+@@ -757,6 +758,18 @@
+     if(drm_dev->fd < 0)
+         return -1;
+ 
++    /*
++     * DRM_IOCTL_MODE_ATOMIC is a DRM_MASTER-only ioctl. If another fd of
++     * this process (or another client) opened the card first, this fd is
++     * not the master and every atomic commit would fail with -EACCES.
++     * Take master explicitly so the error is reported here instead of
++     * silently failing later on the first page flip.
++     */
++    if(drmSetMaster(drm_dev->fd) != 0) {
++        LV_LOG_ERROR("drmSetMaster failed: %s", strerror(errno));
++        goto err;
++    }
++
+     ret = drmSetClientCap(drm_dev->fd, DRM_CLIENT_CAP_ATOMIC, 1);
+     if(ret) {
+         LV_LOG_ERROR("No atomic modesetting support: %s", strerror(errno));
+@@ -1075,6 +1088,8 @@
+ 
+     if(drm_dmabuf_set_plane(drm_dev, drm_dev->act_buf)) {
+         LV_LOG_ERROR("Flush fail");
++        /* Keep the next REFR_START callback in sync after a failed commit. */
++        drm_dev->act_buf = NULL;
+         return;
+     }
+ 

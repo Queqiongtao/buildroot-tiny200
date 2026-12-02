@@ -21,7 +21,6 @@
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
-#include <xf86drm.h>
 
 #define FONT_ZH    (&ui_font_zh_16)
 #define FONT_ICON  (&lv_font_montserrat_28)
@@ -43,7 +42,6 @@ struct app {
 static int dark_theme = 1;
 static int volume = 40;
 static volatile sig_atomic_t quit;
-static int drm_master_fd = -1;
 
 /* ------------------------------------------------------------------ */
 /* Theme                                                              */
@@ -1054,20 +1052,18 @@ int main(void)
 	lv_init();
 	lv_tick_set_cb(tick_get_cb);
 
-	/* Prefer DRM/KMS: dumb buffers + atomic page flip avoid fbdev tearing. */
+	/*
+	 * Prefer DRM/KMS: dumb buffers + atomic page flip avoid fbdev tearing.
+	 *
+	 * Do not pre-open /dev/dri/card0 or call drmSetMaster() here: DRM
+	 * master is per-fd, and DRM_IOCTL_MODE_ATOMIC requires the committing
+	 * fd to be master. lv_linux_drm_set_file() opens its own fd; as the
+	 * first primary client it automatically becomes master. Pre-opening
+	 * another fd would make LVGL's fd a non-master and every atomic
+	 * commit would fail with -EACCES.
+	 */
 	disp = lv_linux_drm_create();
 	if (disp) {
-		drm_master_fd = open("/dev/dri/card0", O_RDWR);
-		if (drm_master_fd >= 0) {
-			if (drmSetMaster(drm_master_fd) != 0) {
-				fprintf(stderr,
-					"handheld-ui: drmSetMaster: %s\n",
-					strerror(errno));
-				close(drm_master_fd);
-				drm_master_fd = -1;
-			}
-		}
-
 		if (lv_linux_drm_set_file(disp, "/dev/dri/card0", -1) ==
 		    LV_RESULT_OK) {
 			backend = "drm";
@@ -1076,10 +1072,6 @@ int main(void)
 				"handheld-ui: DRM init failed, falling back to fbdev\n");
 			lv_display_delete(disp);
 			disp = NULL;
-			if (drm_master_fd >= 0) {
-				close(drm_master_fd);
-				drm_master_fd = -1;
-			}
 		}
 	}
 
@@ -1120,8 +1112,6 @@ int main(void)
 	}
 
 	time_save();
-	if (drm_master_fd >= 0)
-		close(drm_master_fd);
 	fbcon_set_bind(1);
 	return 0;
 }
