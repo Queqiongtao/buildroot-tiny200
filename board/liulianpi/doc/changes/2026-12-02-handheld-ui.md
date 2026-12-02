@@ -10,6 +10,13 @@
   - `package/lvgl/0001-linux-drm-require-master-and-fix-flush.patch`
   - `package/lvgl/0002-refr-skip-fully-occluded-screen.patch`
   - `package/handheld-ui/handheld-ui.mk`
+  - `package/handheld-ui/src/ui_icons.h`
+  - `package/handheld-ui/src/font_zh_16.c`
+  - `package/handheld-ui/src/font_zh_20.c`
+  - `package/handheld-ui/src/font_icon_20.c`
+  - `package/handheld-ui/src/font_icon_28.c`
+  - `package/handheld-ui/src/font_icon_44.c`
+  - `package/handheld-ui/src/LICENSE-FontAwesome.txt`
   - `board/liulianpi/f1c100s/liulianpi_defconfig`
 
 ## 目标
@@ -106,36 +113,70 @@ S99ui         启动 ui-supervisor
 故障复盘见
 [`drm-atomic-commit-eacces-not-master.md`](../troubleshooting/drm-atomic-commit-eacces-not-master.md)。
 
+## 界面与视觉
+
+- 设计方向：iOS/iPadOS 扁平风格，深/浅双主题，不用阴影和模糊，用面层级与
+  1px 分隔线做质感
+- 颜色 token：
+  - 深色：背景 `#0B0F1A`，卡片 `#1C1C1E`，次级面 `#2C2C2E`，分隔线 `#38383A`
+  - 浅色：背景 `#F2F2F7`，卡片 `#FFFFFF`，次级面 `#E5E5EA`
+  - 主色 `#0A84FF`；辅助文字 `#A1A1A6` / `#6C6C70`
+- 布局：页面边距 20/24，行高 48~60，卡片圆角 18，Dock 圆角 28
+- 状态栏：44px；左侧 16px 时间，右侧 20px SD/WiFi/USB/电池图标；
+  SD 挂载时用主色高亮
+- 首页：104px 应用图标 + 44px 图标字体，4×2 网格；Dock 不透明 + 1px
+  边框，4 个 64px 图标均匀分布
+- 导航栏：44px；40px 圆形返回按钮 + 20px 居中标题
+- 设置/文件：iOS 分组 inset 列表，1px 分隔线，值右对齐，导航行带 chevron
+- 时钟：48px 大数字卡片；计算器：48px 显示 + 数字/运算符/功能键分色
+- 关于：96px 图标 + 设备/系统分组；占位页：大图标 + 标题 + 副文案
+- 导航：从设置进入“关于”时，返回回到设置；从桌面进入的应用返回桌面
+- 主题切换：设置页 switch 立即重建设置页生效，返回桌面时首页使用新主题
+
+> 下图为 LVGL host preview 生成的 1024×600 预览，实机颜色/亮度以面板为准。
+
+![主界面](../images/handheld-ui-home.png)
+![设置](../images/handheld-ui-settings.png)
+![计算器](../images/handheld-ui-calc.png)
+![时钟](../images/handheld-ui-clock.png)
+
 ## 主界面
 
-- 状态栏：时间、SD、WiFi 占位、USB 供电占位
-- 4×2 应用网格
-- Dock：设置、文件、时钟、关于
+- 状态栏：时间 + SD/WiFi/USB/电池图标（WiFi、电池为占位）
+- 4×2 应用网格，104px 图标，使用 FontAwesome 图标字体
+- Dock：设置、文件、时钟、关于，64px 图标
 - 底部 Home Indicator
-- 深色/浅色主题切换（返回桌面生效）
+- 深色/浅色主题；设置页 switch 切换后立即重建生效
 - 打开应用使用 `OVER_LEFT` / `OVER_RIGHT` 滑动动画
 
 应用：
 
 | 应用 | 说明 |
 | --- | --- |
-| 设置 | 主题、音量、亮度占位、WiFi 占位、电池占位、关于、退出 UI |
-| 文件 | 浏览 `/mnt/sd`，显示文件名和大小 |
-| 时钟 | 数字时间、日期，1 秒刷新 |
-| 计算器 | 四则运算 |
-| 关于 | 内核、内存、存储、主机名 |
+| 设置 | 分组列表：深色模式 switch、音量滑杆、亮度/WiFi/电池占位、关于、退出 UI |
+| 文件 | 浏览 `/mnt/sd`，文件夹优先排序，显示图标、名称和大小 |
+| 时钟 | 48px 数字时间、日期，1 秒刷新 |
+| 计算器 | 四则运算，数字/运算符/功能键分色 |
+| 关于 | 设备/系统分组，显示内核、内存、存储、主机名 |
 | 音乐/照片/视频 | 首版为“功能开发中”占位 |
 
 设置持久化到 `/root/.handheld-ui.conf`；时间保存到 `/root/.hwclock`，
 没有 RTC 时用于开机恢复时间。
 
-## 中文字体
+## 字体与图标
 
-- 使用 Noto Sans CJK SC 生成 16px、4bpp 子集
-- `font_zh_16.c` 包含 UI 文案和常用字，共 1160 个字形
-- 字体许可证：SIL OFL-1.1，见 `package/handheld-ui/src/LICENSE-OFL.txt`
+- 使用 Noto Sans CJK SC 生成 4bpp 子集：
+  - `font_zh_16.c`：正文/文件名/动态内容，约 1181 个字形
+  - `font_zh_20.c`：标题/空状态/设备名，只包含静态 UI 文案，约 98 个非 ASCII 字符
+- 使用 FontAwesome 4.7 生成图标字体：
+  - `font_icon_44.c`：首页应用图标
+  - `font_icon_28.c`：Dock 图标
+  - `font_icon_20.c`：状态栏、列表行、返回/chevron 等
+- 启用 Montserrat 16/28/48：状态栏时间、数字、时钟/计算器大数字
 - ASCII 范围 `0x20-0x7f` 一并包含，支持中英数字混排
-- 图标/数字使用 Montserrat 28/14
+- 字体许可证：Noto Sans CJK 与 FontAwesome 均为 SIL OFL-1.1，见
+  `package/handheld-ui/src/LICENSE-OFL.txt` 和 `LICENSE-FontAwesome.txt`
+- 字体由 `npx lv_font_conv` 生成，生成命令记录在各字体 C 文件头部
 
 ## 构建
 
@@ -166,11 +207,11 @@ ls -l output/target/usr/bin/handheld-ui
 ls -l output/images/rootfs.squashfs
 ```
 
-2026-12-02 实测：
+2026-12-03 实测：
 
 ```text
-handheld-ui       825064 B
-rootfs.squashfs   3764224 B（7MiB 限制，余量 3575808 B）
+handheld-ui       1013488 B
+rootfs.squashfs   3825664 B（7MiB 限制，余量 3514368 B）
 ```
 
 rootfs 内属主仍为 `root/root`，NOR 布局未变。
@@ -186,11 +227,12 @@ rootfs 内属主仍为 `root/root`，NOR 布局未变。
 
 预期：
 
-- 主界面显示中文图标、状态栏、Dock
+- 主界面显示图标字体、状态栏图标、Dock
 - 点击图标进入应用，返回按钮回桌面
-- 设置中可切换主题、调音量
-- 文件应用能列出 `/mnt/sd`
-- 时钟每秒更新
+- 设置页显示分组列表；深色模式 switch 切换后立即生效；音量滑杆可用
+- 文件应用能列出 `/mnt/sd`，文件夹排在文件前面
+- 从设置进入“关于”，返回应回到设置而不是桌面
+- 时钟每秒更新，计算器按键配色正常
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
 - UI 启动日志显示后端是 `drm` 还是 `fbdev`
 - 串口每秒输出一行 sysmon 性能数据，例如：
@@ -220,7 +262,10 @@ cat /sys/kernel/debug/dri/0/clients
 - 单页桌面，分页圆点/上滑手势后续加
 - 文件应用只列目录，不打开文件
 - 没有 RTC，时间依赖 `/root/.hwclock` 和手动设置
-- 中文字体为 1160 字子集，少见的汉字可能显示为空
+- 16px 中文字体为约 1181 字常用字子集；20px 标题只覆盖静态 UI 文案，
+  SD 卡中的生僻文件名可能显示为空
+- 关于页内容超过一屏，需要上下滚动
+- WiFi、电池、亮度仍是 UI 占位，未接硬件
 - DRM 全屏滑动仍受 ARM926 软件渲染限制；P0 优化后目标 30~45fps，
   不是 60fps
 - DRM 初始化失败会自动回退 fbdev
@@ -237,4 +282,5 @@ cat /sys/kernel/debug/dri/0/clients
 ## 验证状态
 
 - 2026-12-02：DRM atomic master 修复后实机 UI 正常
-- 2026-12-02：遮挡裁剪 + `-O2` + FPS 日志已编译出镜像，待烧录对比帧率
+- 2026-12-03：界面视觉刷新完成，已用 LVGL host preview 生成 1024×600 预览；
+  实机烧录与触摸/帧率验证待做

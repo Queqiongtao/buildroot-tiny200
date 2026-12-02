@@ -235,11 +235,13 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 
 预期：
 
-- 开机直接进入中文主界面，显示状态栏、应用网格和 Dock
+- 开机直接进入中文主界面，状态栏显示时间与 SD/WiFi/USB/电池图标，
+  应用网格使用图标字体，Dock 为不透明圆角面板
 - 点击图标进入应用，返回按钮回桌面
-- 设置中可切换主题、调音量
-- 文件应用能列出 `/mnt/sd`
-- 时钟每秒更新
+- 设置页为分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
+- 文件应用能列出 `/mnt/sd`，文件夹排在文件前面，显示图标/名称/大小
+- 从设置进入“关于”，返回应回到设置而不是桌面
+- 时钟每秒更新，计算器数字/运算符/功能键分色
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
 - 串口没有 `[Error] drmSetMaster failed` 或
   `[Error] drmModeAtomicCommit failed`

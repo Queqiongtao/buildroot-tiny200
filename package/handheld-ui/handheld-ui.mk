@@ -8,7 +8,7 @@ HANDHELD_UI_VERSION = 1.0
 HANDHELD_UI_SITE = $(TOPDIR)/package/handheld-ui/src
 HANDHELD_UI_SITE_METHOD = local
 HANDHELD_UI_LICENSE = MIT, OFL-1.1
-HANDHELD_UI_LICENSE_FILES = LICENSE LICENSE-OFL.txt
+HANDHELD_UI_LICENSE_FILES = LICENSE LICENSE-OFL.txt LICENSE-FontAwesome.txt
 HANDHELD_UI_DEPENDENCIES = lvgl tinyalsa libdrm
 
 define HANDHELD_UI_BUILD_CMDS
@@ -18,6 +18,8 @@ define HANDHELD_UI_BUILD_CMDS
 		-I$(STAGING_DIR)/usr/include/lvgl \
 		-I$(STAGING_DIR)/usr/include/libdrm \
 		-o $(@D)/handheld-ui $(@D)/main.c $(@D)/font_zh_16.c \
+		$(@D)/font_zh_20.c $(@D)/font_icon_20.c \
+		$(@D)/font_icon_28.c $(@D)/font_icon_44.c \
 		$(TARGET_LDFLAGS) -L$(STAGING_DIR)/usr/lib -Wl,--gc-sections \
 		-llvgl -ldrm -lstdc++ -lm -lpthread
 endef
