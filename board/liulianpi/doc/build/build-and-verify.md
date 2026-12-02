@@ -218,26 +218,25 @@ touchscreen-inverted-y;     /* Y 反向 */
 0x5d 没有响应时，把 `reg` 改成 `<0x14>` 再试。详细接线和构建说明见
 `../changes/2026-12-02-gt911-touch.md`。
 
-## LVGL 验证
+## 掌上 UI 验证
 
-镜像内置 `lvgl-demo`（LVGL 9.6.0，fbdev + evdev）：
+镜像默认由 `S99ui` 自动启动 `handheld-ui`（LVGL 9.6.0，fbdev + evdev）。
+串口调试命令：
 
 ```sh
-ls -l /dev/fb0 /dev/input/event0
-lvgl-demo
+ps | grep handheld-ui
+/etc/init.d/S99ui stop      # 停止 UI，回到串口控制台
+/etc/init.d/S99ui start     # 重新启动 UI
 ```
 
 预期：
 
-- 屏幕出现深色界面，包含标题、按钮、触摸计数和滑块
-- 触摸按钮后计数增加，滑块可拖动
-- Ctrl+C 退出，framebuffer console 恢复
-
-建议从串口控制台运行。如果 demo 异常退出后 LCD 控制台没有恢复：
-
-```sh
-echo 1 > /sys/class/vtconsole/vtcon1/bind
-```
+- 开机直接进入中文主界面，显示状态栏、应用网格和 Dock
+- 点击图标进入应用，返回按钮回桌面
+- 设置中可切换主题、调音量
+- 文件应用能列出 `/mnt/sd`
+- 时钟每秒更新
+- `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
 
 如果 UI 被内核日志覆盖，可手动解绑：
 
@@ -245,7 +244,13 @@ echo 1 > /sys/class/vtconsole/vtcon1/bind
 echo 0 > /sys/class/vtconsole/vtcon1/bind
 ```
 
-详细说明见 `../changes/2026-12-02-lvgl.md`。
+如果异常退出后 LCD 控制台没有恢复：
+
+```sh
+echo 1 > /sys/class/vtconsole/vtcon1/bind
+```
+
+详细说明见 `../changes/2026-12-02-handheld-ui.md`。
 
 ## 烧录
 

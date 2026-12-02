@@ -156,20 +156,22 @@ audio-test                        # 播放内置测试音
 `./tools/convert-for-f1c100s.sh input.mp4` 转码。详见
 [构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md)。
 
-### 7. LVGL 图形界面（可选）
+### 7. 掌上 UI（默认自启动）
 
-镜像内置 `lvgl-demo`，基于 LVGL 9.6.0，使用 `/dev/fb0` 和
-`/dev/input/event0`：
+镜像默认在开机后自动启动 `handheld-ui`：LVGL 9.6.0，中文 iOS 风格桌面，
+使用 `/dev/fb0` 和 `/dev/input/event0`。主界面包含状态栏、应用网格和 Dock，
+内置设置、文件、时钟、计算器、关于。
+
+串口调试：
 
 ```shell
-lvgl-demo
+/etc/init.d/S99ui stop      # 停止 UI，回到串口控制台
+/etc/init.d/S99ui start     # 重新启动 UI
 ```
 
-运行时会临时解绑 framebuffer console，Ctrl+C 退出并恢复。建议从串口控制台
-运行；如果异常退出后 LCD 控制台没有恢复，可执行
-`echo 1 > /sys/class/vtconsole/vtcon1/bind`。1024×600 简单 UI 可用，全屏动画
-会偏慢。详见
-[LVGL 变更记录](board/liulianpi/doc/changes/2026-12-02-lvgl.md)。
+UI 崩溃后由 `ui-supervisor` 自动重启。WiFi、电池、背光亮度当前为 UI 占位，
+硬件接入后再补。详见
+[掌上 UI 变更记录](board/liulianpi/doc/changes/2026-12-02-handheld-ui.md)。
 
 ### 8. 烧录
 
@@ -276,7 +278,7 @@ PID 1 以 root 身份运行。若 rootfs 镜像属主错误，`mount` 会失败�
 | 开机显示 | 启用 U-Boot `bmp` 命令，splash 转为 24bpp；内核增加 simplefb 节点 |
 | DRM 修复 | 新增 panel-simple 通用 `"simple-panel"` 支持补丁 `0017`；移植 suniv DEFE/frontend 显示修复 |
 | 音视频播放 | 移植 cedrus H.264 解码，新增 `vdec_selftest`、`mp4play`（H.264 + AAC）与音频测试工具 |
-| 图形界面 | 集成 LVGL 9.6.0 与 `lvgl-demo`（fbdev + evdev） |
+| 图形界面 | 集成 LVGL 9.6.0 与 `handheld-ui` 掌上界面（开机自启） |
 | SD 卡 | 插入后自动挂载 `mmcblk0p1` 到 `/mnt/sd` |
 | 内核日志 | bootargs 增加 `console=tty0`，内核日志同时输出到 LCD |
 | 构建兼容 | 修复 fakeroot 在 glibc ≥2.33 下的 stat 系列 wrapper；补充新版 GCC/CMake 兼容补丁 |

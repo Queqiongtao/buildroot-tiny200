@@ -56,12 +56,12 @@ BROM
 | u-boot  | 0x000000 | 512K   | `/dev/mtdblock0` | `u-boot-sunxi-with-spl.bin`(SPL + U-Boot) |
 | splash  | 0x080000 | 512K   | `/dev/mtdblock1` | `splash.bmp`(251x94,24bpp) |
 | kernel  | 0x100000 | 5M     | `/dev/mtdblock2` | `kernel.itb`(FIT:zImage + devicetree.dtb) |
-| rom     | 0x600000 | 7M     | `/dev/mtdblock3` | `rootfs.squashfs`(只读根文件系统,当前约 6.4MiB) |
+| rom     | 0x600000 | 7M     | `/dev/mtdblock3` | `rootfs.squashfs`(只读根文件系统,当前约 3.5MiB) |
 | overlay | 0xD00000 | 3M     | `/dev/mtdblock4` | JFFS2 读写层(初始为全 0xFF 擦除态) |
 
 > 注意:`genimage-nor.cfg` 中 rom 分区未写死大小(填满剩余空间),
 > 而内核 DTS 里 rom 只到 0xD00000。**必须保证 `rootfs.squashfs` < 7MiB**,
-> 否则会写穿到 overlay 分区。当前约 6.4MiB,余量约 0.6MiB。
+> 否则会写穿到 overlay 分区。当前约 3.5MiB,余量约 3.5MiB。
 
 ## bootargs 说明
 

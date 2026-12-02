@@ -1,0 +1,174 @@
+# 变更记录 2026-12-02：掌上 UI 与开机自启动
+
+- 日期：2026-12-02
+- 主题：新增中文 iOS 风格掌上 UI，开机自动启动，并精简 rootfs
+- 相关改动：
+  - `package/handheld-ui/`
+  - `package/Config.in`
+  - `package/lvgl/lv_conf.h`
+  - `board/liulianpi/f1c100s/liulianpi_defconfig`
+
+## 目标
+
+- 上电后自动进入主界面，不再需要手工运行 demo
+- 中文 UI，1024×600，GT911 触摸
+- 主界面采用 iOS 风格：状态栏、图标网格、Dock、圆角卡片
+- 首版应用：设置、文件、时钟、计算器、关于
+- WiFi、电池、背光亮度先保留 UI 占位，等硬件确定后接入
+
+## rootfs 精简
+
+当前 rootfs 从 6.7MiB 降到 **3,686,400 B（约 3.5MiB）**，余量约 3.5MiB。
+
+移除/关闭：
+
+- `BR2_PACKAGE_GDB` / `BR2_PACKAGE_GDB_SERVER`
+- `BR2_PACKAGE_HAVEGED`
+- `BR2_PACKAGE_UMTPRD`
+- `BR2_PACKAGE_LIBV4L` / `BR2_PACKAGE_LIBV4L_UTILS`
+- `BR2_PACKAGE_FSWEBCAM`
+- `BR2_PACKAGE_EUDEV_ENABLE_HWDB`（`hwdb.bin` 解压后 8.2MB）
+- `BR2_PACKAGE_LVGL_DEMO`（由 `handheld-ui` 替代）
+
+保留：
+
+- `BR2_PACKAGE_TSLIB`、`BR2_PACKAGE_EVTEST`、`BR2_PACKAGE_FB_TEST_APP`
+- `BR2_PACKAGE_VDEC_SELFTEST`（`mp4play`/`vdec_selftest`）
+- `BR2_PACKAGE_LIBDRM_INSTALL_TESTS`（`modetest`）
+- `BR2_PACKAGE_TINYALSA`
+
+> 如果是在旧的 `output/` 上增量构建，已经安装到 `output/target` 的旧包文件
+> 不会因为从 defconfig 移除而自动删除；需要手动清理或 `make clean`。
+> 本次已经清理当前构建目录。
+
+## 包结构
+
+```text
+package/handheld-ui/
+  Config.in
+  handheld-ui.mk
+  src/
+    main.c
+    font_zh_16.c
+    LICENSE
+    rootfs/
+      etc/init.d/S99ui
+      usr/bin/ui-supervisor
+```
+
+`handheld-ui` 依赖 `lvgl` 和 `tinyalsa`，静态链接 `liblvgl.a`。
+
+## 开机自启动
+
+启动顺序：
+
+```text
+S10udev
+S99sdcard     挂载 /mnt/sd
+S99ui         启动 ui-supervisor
+  └─ ui-supervisor
+      └─ handheld-ui
+```
+
+- `S99ui start/stop/restart` 控制 UI
+- `ui-supervisor` 在 UI 崩溃后自动重启
+- UI 正常退出（状态 0）时 supervisor 退出，回到串口控制台
+- 连续失败 5 次后停止重启，保留串口调试
+- UI 启动时等待 `/dev/fb0` 和 `/dev/input/event0`
+
+## 主界面
+
+- 状态栏：时间、SD、WiFi 占位、USB 供电占位
+- 4×2 应用网格
+- Dock：设置、文件、时钟、关于
+- 底部 Home Indicator
+- 深色/浅色主题切换（返回桌面生效）
+- 打开应用使用左右滑动动画
+
+应用：
+
+| 应用 | 说明 |
+| --- | --- |
+| 设置 | 主题、音量、亮度占位、WiFi 占位、电池占位、关于、退出 UI |
+| 文件 | 浏览 `/mnt/sd`，显示文件名和大小 |
+| 时钟 | 数字时间、日期，1 秒刷新 |
+| 计算器 | 四则运算 |
+| 关于 | 内核、内存、存储、主机名 |
+| 音乐/照片/视频 | 首版为“功能开发中”占位 |
+
+设置持久化到 `/root/.handheld-ui.conf`；时间保存到 `/root/.hwclock`，
+没有 RTC 时用于开机恢复时间。
+
+## 中文字体
+
+- 使用 Noto Sans CJK SC 生成 16px、4bpp 子集
+- `font_zh_16.c` 包含 UI 文案和常用字，共 1160 个字形
+- 字体许可证：SIL OFL-1.1，见 `package/handheld-ui/src/LICENSE-OFL.txt`
+- ASCII 范围 `0x20-0x7f` 一并包含，支持中英数字混排
+- 图标/数字使用 Montserrat 28/14
+
+## 构建
+
+```sh
+make liulianpi_defconfig
+output/host/bin/host-make lvgl-rebuild      # lv_conf.h 有变化时
+output/host/bin/host-make handheld-ui
+rm -f output/images/rootfs.* output/images/sysimage-*.img
+output/host/bin/host-make -j$(nproc)
+```
+
+## 验证
+
+### 构建产物
+
+```sh
+ls -l output/target/usr/bin/handheld-ui
+ls -l output/images/rootfs.squashfs
+```
+
+2026-12-02 实测：
+
+```text
+handheld-ui       693856 B
+rootfs.squashfs   3686400 B（7MiB 限制，余量 3653632 B）
+```
+
+rootfs 内属主仍为 `root/root`，NOR 布局未变。
+
+### 目标机
+
+烧录后自动进入主界面。串口调试：
+
+```sh
+/etc/init.d/S99ui stop      # 停止 UI，回到串口
+/etc/init.d/S99ui start     # 重新启动 UI
+```
+
+预期：
+
+- 主界面显示中文图标、状态栏、Dock
+- 点击图标进入应用，返回按钮回桌面
+- 设置中可切换主题、调音量
+- 文件应用能列出 `/mnt/sd`
+- 时钟每秒更新
+- `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
+
+## 已知限制
+
+- WiFi、电池、背光亮度未接硬件，设置页显示“未接入”
+- 媒体播放未集成到 UI；可以从串口执行 `/etc/init.d/S99ui stop` 后运行 `mp4play`
+- 单页桌面，分页圆点/上滑手势后续加
+- 文件应用只列目录，不打开文件
+- 没有 RTC，时间依赖 `/root/.hwclock` 和手动设置
+- 中文字体为 1160 字子集，少见的汉字可能显示为空
+- 1024×600 下建议使用简单界面，避免全屏复杂动画
+
+## 回滚
+
+- 删除 `BR2_PACKAGE_HANDHELD_UI=y`，重新生成 rootfs
+- 或保留包但删除 `/etc/init.d/S99ui`，恢复手工启动
+- 需要旧 demo 时重新启用 `BR2_PACKAGE_LVGL_DEMO=y`
+
+## 验证状态
+
+- 2026-12-02：包编译、镜像生成、rootfs 大小和属主检查通过；实机 UI 待烧录验证。
