@@ -3,6 +3,7 @@
 /dts-v1/;
 #include "suniv-f1c100s.dtsi"
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/irq.h>
 
 / {
 	model = "LiuLianPi";
@@ -125,6 +126,25 @@
 &mmc0 {
 	status = "okay";
 	broken-cd;
+};
+
+&i2c0 {
+	pinctrl-names = "default";
+	/* The LCD uses PD0~PD21, so the touch controller is on the
+	 * alternate I2C0 pins PE11/PE12. */
+	pinctrl-0 = <&i2c0_pe_pins>;
+	clock-frequency = <100000>;
+	status = "okay";
+
+	gt911: touchscreen@5d {
+		compatible = "goodix,gt911";
+		reg = <0x5d>;
+		interrupt-parent = <&pio>;
+		interrupts = <4 3 IRQ_TYPE_EDGE_FALLING>; /* PE3 */
+		irq-gpios = <&pio 4 3 GPIO_ACTIVE_HIGH>; /* PE3 */
+		reset-gpios = <&pio 4 9 GPIO_ACTIVE_HIGH>; /* PE9 */
+		status = "okay";
+	};
 };
 
 &otg_sram {
