@@ -1,12 +1,14 @@
 /*
  * LiuLianPi handheld UI
  *
- * LVGL 9.6, Linux fbdev (/dev/fb0), GT911 evdev (/dev/input/event0).
+ * LVGL 9.6, Linux DRM/KMS (/dev/dri/card0) with fbdev fallback,
+ * GT911 evdev (/dev/input/event0).
  */
 
 #include <lvgl/lvgl.h>
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
@@ -19,6 +21,7 @@
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#include <xf86drm.h>
 
 #define FONT_ZH    (&ui_font_zh_16)
 #define FONT_ICON  (&lv_font_montserrat_28)
@@ -40,6 +43,7 @@ struct app {
 static int dark_theme = 1;
 static int volume = 40;
 static volatile sig_atomic_t quit;
+static int drm_master_fd = -1;
 
 /* ------------------------------------------------------------------ */
 /* Theme                                                              */
@@ -462,7 +466,7 @@ static void app_open(lv_obj_t *scr)
 {
 	if (!scr)
 		return;
-	lv_screen_load_anim(scr, LV_SCREEN_LOAD_ANIM_MOVE_LEFT, 200, 0, true);
+	lv_screen_load_anim(scr, LV_SCREEN_LOAD_ANIM_OVER_LEFT, 200, 0, true);
 }
 
 static void theme_click_cb(lv_event_t *e)
@@ -1022,7 +1026,7 @@ static void back_click_cb(lv_event_t *e)
 	home = home_create();
 	if (!home)
 		return;
-	lv_screen_load_anim(home, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT,
+	lv_screen_load_anim(home, LV_SCREEN_LOAD_ANIM_OVER_RIGHT,
 			    200, 0, true);
 }
 
@@ -1032,8 +1036,9 @@ static void back_click_cb(lv_event_t *e)
 
 int main(void)
 {
-	lv_display_t *disp;
+	lv_display_t *disp = NULL;
 	lv_obj_t *home;
+	const char *backend = NULL;
 
 	signal(SIGINT, on_signal);
 	signal(SIGTERM, on_signal);
@@ -1043,24 +1048,57 @@ int main(void)
 
 	fbcon_set_bind(0);
 
-	wait_for_path("/dev/fb0", 5000);
+	wait_for_path("/dev/dri/card0", 5000);
 	wait_for_path("/dev/input/event0", 3000);
 
 	lv_init();
 	lv_tick_set_cb(tick_get_cb);
 
-	disp = lv_linux_fbdev_create();
-	if (!disp) {
-		fprintf(stderr, "handheld-ui: cannot create fbdev display\n");
-		fbcon_set_bind(1);
-		return 1;
+	/* Prefer DRM/KMS: dumb buffers + atomic page flip avoid fbdev tearing. */
+	disp = lv_linux_drm_create();
+	if (disp) {
+		drm_master_fd = open("/dev/dri/card0", O_RDWR);
+		if (drm_master_fd >= 0) {
+			if (drmSetMaster(drm_master_fd) != 0) {
+				fprintf(stderr,
+					"handheld-ui: drmSetMaster: %s\n",
+					strerror(errno));
+				close(drm_master_fd);
+				drm_master_fd = -1;
+			}
+		}
+
+		if (lv_linux_drm_set_file(disp, "/dev/dri/card0", -1) ==
+		    LV_RESULT_OK) {
+			backend = "drm";
+		} else {
+			fprintf(stderr,
+				"handheld-ui: DRM init failed, falling back to fbdev\n");
+			lv_display_delete(disp);
+			disp = NULL;
+			if (drm_master_fd >= 0) {
+				close(drm_master_fd);
+				drm_master_fd = -1;
+			}
+		}
 	}
 
-	lv_linux_fbdev_set_skip_unblank(disp, true);
-	if (lv_linux_fbdev_set_file(disp, "/dev/fb0") != LV_RESULT_OK) {
-		fprintf(stderr, "handheld-ui: cannot open /dev/fb0\n");
-		fbcon_set_bind(1);
-		return 1;
+	if (!disp) {
+		wait_for_path("/dev/fb0", 3000);
+		disp = lv_linux_fbdev_create();
+		if (!disp) {
+			fprintf(stderr, "handheld-ui: cannot create fbdev display\n");
+			fbcon_set_bind(1);
+			return 1;
+		}
+
+		lv_linux_fbdev_set_skip_unblank(disp, true);
+		if (lv_linux_fbdev_set_file(disp, "/dev/fb0") != LV_RESULT_OK) {
+			fprintf(stderr, "handheld-ui: cannot open /dev/fb0\n");
+			fbcon_set_bind(1);
+			return 1;
+		}
+		backend = "fbdev";
 	}
 
 	if (!lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0"))
@@ -1072,9 +1110,9 @@ int main(void)
 	home = home_create();
 	lv_screen_load(home);
 
-	printf("handheld-ui: %dx%d, fbdev /dev/fb0, evdev /dev/input/event0\n",
+	printf("handheld-ui: %dx%d, %s, evdev /dev/input/event0\n",
 	       lv_display_get_horizontal_resolution(disp),
-	       lv_display_get_vertical_resolution(disp));
+	       lv_display_get_vertical_resolution(disp), backend);
 
 	while (!quit) {
 		lv_timer_handler();
@@ -1082,6 +1120,8 @@ int main(void)
 	}
 
 	time_save();
+	if (drm_master_fd >= 0)
+		close(drm_master_fd);
 	fbcon_set_bind(1);
 	return 0;
 }

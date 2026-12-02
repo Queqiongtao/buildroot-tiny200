@@ -1,6 +1,8 @@
 config BR2_PACKAGE_LVGL
 	bool "lvgl"
 	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_LIBDRM_ENABLE_ATOMIC
 	help
 	  Light and Versatile Graphics Library.
 

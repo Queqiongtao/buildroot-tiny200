@@ -1544,14 +1544,14 @@
  *============================================================================*/
 
 /** Driver for /dev/dri/card */
-#define LV_USE_LINUX_DRM 0
+#define LV_USE_LINUX_DRM 1
 
 #if LV_USE_LINUX_DRM
 /** Legacy behavior, slated for removal: the backend is inferred from
  *  LV_USE_OPENGLES (EGL when it is enabled). Disable this and pick a backend
  *  explicitly in the "Rendering backend" choice.
  */
-#define LV_LINUX_DRM_AUTO_BACKEND 1
+#define LV_LINUX_DRM_AUTO_BACKEND 0
 
 /** Select how the Linux DRM driver presents rendered frames.
  *  Possible values:
