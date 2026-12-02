@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# Start/stop the handheld UI supervisor.
+#
+
+DAEMON=/usr/bin/ui-supervisor
+PIDFILE=/var/run/handheld-ui.pid
+
+case "$1" in
+start)
+	if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+		exit 0
+	fi
+	"$DAEMON" &
+	echo $! > "$PIDFILE"
+	;;
+stop)
+	if [ -f "$PIDFILE" ]; then
+		kill "$(cat "$PIDFILE")" 2>/dev/null
+		rm -f "$PIDFILE"
+	fi
+	;;
+restart)
+	"$0" stop
+	sleep 1
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit 0

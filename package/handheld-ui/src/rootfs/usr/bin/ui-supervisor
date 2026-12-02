@@ -1,0 +1,31 @@
+#!/bin/sh
+#
+# Run handheld-ui and restart it after a crash. A normal exit (status 0)
+# is treated as "leave the UI" and is not restarted.
+#
+
+child=
+
+trap 'kill "$child" 2>/dev/null; exit 0' TERM INT
+
+fails=0
+while :; do
+	/usr/bin/handheld-ui &
+	child=$!
+	wait "$child"
+	rc=$?
+
+	if [ "$rc" -eq 0 ]; then
+		exit 0
+	fi
+
+	fails=$((fails + 1))
+	logger -t handheld-ui "handheld-ui exited rc=$rc (failure $fails)" 2>/dev/null
+
+	if [ "$fails" -ge 5 ]; then
+		logger -t handheld-ui "too many failures, stopping" 2>/dev/null
+		exit 1
+	fi
+
+	sleep 1
+done

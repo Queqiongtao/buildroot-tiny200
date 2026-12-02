@@ -1,0 +1,11 @@
+config BR2_PACKAGE_HANDHELD_UI
+	bool "handheld-ui"
+	depends on BR2_PACKAGE_LVGL
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_TINYALSA
+	help
+	  LiuLianPi handheld UI.
+
+	  LVGL 9 based home screen and core applications for the
+	  1024x600 LCD and GT911 touch panel. It uses /dev/fb0 and
+	  /dev/input/event0 and is started automatically by S99ui.
