@@ -1,0 +1,37 @@
+--- a/src/core/lv_refr.c
++++ b/src/core/lv_refr.c
+@@ -1084,8 +1084,15 @@
+     }
+ 
+     if(disp_refr->draw_prev_over_act) {
+-        if(top_act_scr == NULL) top_act_scr = disp_refr->act_scr;
+-        refr_obj_and_children(layer, top_act_scr);
++        /*
++         * The previous screen is drawn on top. If an object of it fully
++         * covers the refresh area, the active screen underneath is not
++         * visible, so drawing it would be wasted work.
++         */
++        if(top_prev_scr == NULL) {
++            if(top_act_scr == NULL) top_act_scr = disp_refr->act_scr;
++            refr_obj_and_children(layer, top_act_scr);
++        }
+ 
+         /*Refresh the previous screen if any*/
+         if(disp_refr->prev_scr) {
+@@ -1094,8 +1101,14 @@
+         }
+     }
+     else {
+-        /*Refresh the previous screen if any*/
+-        if(disp_refr->prev_scr) {
++        /*
++         * The active screen is drawn on top. If an object of it fully covers
++         * the refresh area, the previous screen underneath is not visible,
++         * so drawing it would be wasted work. This is the common case for
++         * OVER_* screen transitions where only the newly covered strip is
++         * invalidated.
++         */
++        if(top_act_scr == NULL && disp_refr->prev_scr) {
+             if(top_prev_scr == NULL) top_prev_scr = disp_refr->prev_scr;
+             refr_obj_and_children(layer, top_prev_scr);
+         }

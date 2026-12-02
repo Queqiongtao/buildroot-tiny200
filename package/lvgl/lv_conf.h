@@ -2084,16 +2084,19 @@
 /** Periodically collect CPU, FPS and memory statistics and optionally show them in an
  *  on-screen overlay.
  */
-#define LV_USE_SYSMON 0
+#define LV_USE_SYSMON 1
 
 #if LV_USE_SYSMON
+/** Performance monitor log period in ms. */
+#define LV_SYSMON_REFR_PERIOD_DEF 1000
+
 /** The port provides `lv_os_get_proc_idle_percent` a per-process idle percentage
  *  in addition to the system-wide one. LVGL provides a default one for linux systems.
  */
 #define LV_SYSMON_PROC_IDLE_AVAILABLE 0
 
 /** Show the CPU usage and FPS count in a label on the screen. */
-#define LV_USE_PERF_MONITOR 0
+#define LV_USE_PERF_MONITOR 1
 
 #if LV_USE_PERF_MONITOR
 /** Performance monitor position
@@ -2111,7 +2114,7 @@
 #define LV_USE_PERF_MONITOR_POS LV_ALIGN_BOTTOM_RIGHT
 
 /** Print the performance data to the log instead of showing the on-screen label. */
-#define LV_USE_PERF_MONITOR_LOG_MODE 0
+#define LV_USE_PERF_MONITOR_LOG_MODE 1
 
 #endif /*LV_USE_PERF_MONITOR*/
 

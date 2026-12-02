@@ -243,6 +243,14 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
 - 串口没有 `[Error] drmSetMaster failed` 或
   `[Error] drmModeAtomicCommit failed`
+- 串口每秒输出 sysmon 性能行：
+
+  ```text
+  sysmon: 32 FPS (refr_cnt: ... | redraw_cnt: ...), refr 31ms (render 24ms | flush 7ms), CPU ...%
+  ```
+
+  `render` 是软件绘制时间，`flush` 是等待 DRM 翻页/vblank 的时间。
+  转场时重点看这两个值，判断瓶颈在 CPU 绘制还是显示提交。
 
 如果 UI 被内核日志覆盖，可手动解绑：
 

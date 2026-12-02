@@ -8,6 +8,7 @@
   - `package/lvgl/lv_conf.h`
   - `package/lvgl/lvgl.mk`
   - `package/lvgl/0001-linux-drm-require-master-and-fix-flush.patch`
+  - `package/lvgl/0002-refr-skip-fully-occluded-screen.patch`
   - `package/handheld-ui/handheld-ui.mk`
   - `board/liulianpi/f1c100s/liulianpi_defconfig`
 
@@ -90,8 +91,17 @@ S99ui         启动 ui-supervisor
 - 打开 LVGL `LV_LOG_LEVEL_ERROR` 日志；commit 失败时清空 `req` / `act_buf`，
   避免 `drm_flush_wait()` 永久阻塞
 - 保留 `LV_USE_LINUX_FBDEV` 作为回退；DRM 初始化失败自动走 `/dev/fb0`
+- LVGL 颜色格式为 RGB565（`LV_COLOR_FORMAT_DEFAULT`），DRM 使用
+  `DRM_FORMAT_RGB565`；单块 dumb buffer 1,228,800 B，双 buffer
+  2,457,600 B；LCD 排线仍是 RGB666，由 sun4i backend 从 RGB565 转换输出
+- LVGL 核心补丁 `0002`：当上层页面完全覆盖刷新区域时，跳过被遮挡的
+  另一张页面绘制；`OVER_*` 转场只画新页面，渲染量接近减半
+- LVGL 与 `handheld-ui` 使用 `-O2` 编译（其余包仍为 `-Os`）
+- 临时打开 `LV_USE_SYSMON` + perf monitor log（1s 一次），串口可看
+  FPS / render / flush，调优完成后可关闭
 - 应用切换保留滑屏，使用 `OVER_LEFT` / `OVER_RIGHT`，旧页面保持静止
-- F1C100s 是 ARM926，全屏滑动仍是软件渲染，合理预期约 20~30fps，不是 60fps
+- F1C100s 是 ARM926，全屏滑动仍是软件渲染；P0 优化后目标约
+  30~45fps，不是 60fps
 
 故障复盘见
 [`drm-atomic-commit-eacces-not-master.md`](../troubleshooting/drm-atomic-commit-eacces-not-master.md)。
@@ -159,8 +169,8 @@ ls -l output/images/rootfs.squashfs
 2026-12-02 实测：
 
 ```text
-handheld-ui       714476 B
-rootfs.squashfs   3698688 B（7MiB 限制，余量 3641344 B）
+handheld-ui       825064 B
+rootfs.squashfs   3764224 B（7MiB 限制，余量 3575808 B）
 ```
 
 rootfs 内属主仍为 `root/root`，NOR 布局未变。
@@ -183,6 +193,14 @@ rootfs 内属主仍为 `root/root`，NOR 布局未变。
 - 时钟每秒更新
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
 - UI 启动日志显示后端是 `drm` 还是 `fbdev`
+- 串口每秒输出一行 sysmon 性能数据，例如：
+
+  ```text
+  sysmon: 32 FPS (refr_cnt: ... | redraw_cnt: ...), refr 31ms (render 24ms | flush 7ms), CPU ...%
+  ```
+
+  重点看 `FPS`、`render`、`flush`；`flush` 很大说明卡在 vblank 等待，
+  `render` 很大说明仍是软件绘制瓶颈
 - `ls -l /dev/dri/card0 /dev/input/event0`
 - `dmesg | grep -iE "sun4i-drm|atomic|fb0"`
 - 没有 `[Error] drmModeAtomicCommit failed` 或 `drmSetMaster failed` 日志
@@ -203,7 +221,8 @@ cat /sys/kernel/debug/dri/0/clients
 - 文件应用只列目录，不打开文件
 - 没有 RTC，时间依赖 `/root/.hwclock` 和手动设置
 - 中文字体为 1160 字子集，少见的汉字可能显示为空
-- DRM 全屏滑动仍受 ARM926 软件渲染限制，约 20~30fps；不是 60fps
+- DRM 全屏滑动仍受 ARM926 软件渲染限制；P0 优化后目标 30~45fps，
+  不是 60fps
 - DRM 初始化失败会自动回退 fbdev
 - DRM master 是 per-fd 的，UI 不要再预打开 `card0`；否则 LVGL 的 atomic
   commit 会因非 master 返回 `-EACCES`
@@ -217,4 +236,5 @@ cat /sys/kernel/debug/dri/0/clients
 
 ## 验证状态
 
-- 2026-12-02：包编译、镜像生成、rootfs 大小和属主检查通过；实机 UI 待烧录验证。
+- 2026-12-02：DRM atomic master 修复后实机 UI 正常
+- 2026-12-02：遮挡裁剪 + `-O2` + FPS 日志已编译出镜像，待烧录对比帧率

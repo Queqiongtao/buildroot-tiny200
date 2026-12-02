@@ -33,4 +33,8 @@ LVGL_CONF_OPTS = \
 	-DLV_USE_PKG_CONFIG=ON \
 	-DLV_FETCH_DEPENDENCIES=OFF
 
+# Buildroot's default is -Os. The software renderer is CPU-bound, so use -O2
+# for LVGL only while keeping the rest of the image size optimized.
+LVGL_CONF_OPTS += -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG"
+
 $(eval $(cmake-package))

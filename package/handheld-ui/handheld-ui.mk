@@ -12,7 +12,7 @@ HANDHELD_UI_LICENSE_FILES = LICENSE LICENSE-OFL.txt
 HANDHELD_UI_DEPENDENCIES = lvgl tinyalsa libdrm
 
 define HANDHELD_UI_BUILD_CMDS
-	$(TARGET_CC) $(TARGET_CFLAGS) -Os -ffunction-sections -fdata-sections \
+	$(TARGET_CC) $(TARGET_CFLAGS) -O2 -ffunction-sections -fdata-sections \
 		-DLV_CONF_INCLUDE_SIMPLE \
 		-I$(STAGING_DIR)/usr/include \
 		-I$(STAGING_DIR)/usr/include/lvgl \
