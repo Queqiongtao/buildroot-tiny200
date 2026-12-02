@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LVGL_DEMO
+	bool "lvgl-demo"
+	depends on BR2_PACKAGE_LVGL
+	help
+	  Simple LVGL demo for LiuLianPi.
+
+	  Uses the Linux fbdev display driver (/dev/fb0) and the evdev
+	  touch driver (/dev/input/event0). Run it manually from the
+	  serial console; it unbinds the framebuffer console while the
+	  UI is active and restores it on exit.

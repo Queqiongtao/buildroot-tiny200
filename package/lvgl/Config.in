@@ -1,0 +1,11 @@
+config BR2_PACKAGE_LVGL
+	bool "lvgl"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Light and Versatile Graphics Library.
+
+	  LVGL is an open-source graphics library providing everything
+	  needed to create embedded GUI with easy-to-use graphical
+	  elements, beautiful visuals and low memory footprint.
+
+	  https://lvgl.io
