@@ -68,11 +68,19 @@
 
 ## 2.5D 图标与壁纸
 
-- 应用图标由 Material Symbols Rounded 字形 + Pillow 生成：
+- 应用图标由 Pillow 分层绘制，不再只用单个 Material 字形：
+  - 设置：齿轮 + 金属内环
+  - 文件：前后文件夹 + 露出的纸张和文字线
+  - 时钟：白色表盘 + 表圈/刻度 + 橙色指针
+  - 计算器：白色机身 + 绿色显示条 + 3×3 按键
+  - 关于：白色信息圆盘 + 双层圆环 + 青色 i
+  - 音乐：双音符 + 连梁 + 高光
+  - 照片：白色相框 + 天空/太阳/双层山体
+  - 视频：摄像机机身 + 紫色镜头 + 红色录制点
   - squircle 超椭圆外形，接近 HyperOS 图标轮廓
-  - 4× 超采样后 LANCZOS 缩放，边缘更干净
+  - 6× 超采样后 LANCZOS 缩放，边缘更干净
   - 纵向渐变、顶部柔光、1px 内高光边框、底部内阴影
-  - 字形使用白色纵向渐变和柔和投影，避免硬阴影“贴纸感”
+  - 前景使用白色/浅色分层、局部彩色点缀和紧致柔和投影
   - 移除旧的底部 `arc`，不再出现左右黑色圆弧线
   - 150px 首页图标、80px 设备图标
   - ARGB8888 保留 squircle 透明边缘
@@ -133,7 +141,7 @@
 - 按键：MiSans Medium 28px
 - 时钟/计算器数字：MiSans Light 48px
 - UI 图标：Material Symbols Rounded 22/44px（FILL=1, wght=600）
-- 应用图标字形：Material Symbols Rounded（PIL 高分辨率渲染后烘焙）
+- 应用图标：Pillow 分层绘制；设备图标和 UI 图标使用 Material Symbols Rounded
 - MiSans 字体免费商用，但需注明使用；完整协议见
   `package/handheld-ui/src/LICENSE-MiSans.txt`
 - Material Symbols 使用 Apache-2.0，见
@@ -148,7 +156,7 @@
 
   ```text
   handheld-ui       6498032 B
-  rootfs.squashfs   4116480 B（7MiB 限制，余量 3223552 B）
+  rootfs.squashfs   4124672 B（7MiB 限制，余量 3215360 B）
   ```
 
 - 旧 iOS 风格的 FontAwesome/Noto 字体已从构建中移除
