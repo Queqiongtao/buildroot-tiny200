@@ -1,6 +1,7 @@
 # 变更记录 2026-12-03：HyperOS 4 柔光玻璃风格 UI
 
 - 日期：2026-12-03
+  - 应用技术文档：`package/handheld-ui/doc/README.md`
 - 主题：将掌上 UI 从 iOS 扁平风切换为澎湃 OS 4 柔光玻璃风格
 - 相关改动：
   - `package/handheld-ui/src/main.c`
@@ -19,7 +20,7 @@
   - `package/handheld-ui/src/img_shadow_150.c`
   - `package/handheld-ui/handheld-ui.mk`
   - `package/lvgl/lv_conf.h`
-  - `board/liulianpi/doc/images/hyperos-*.png`
+  - `package/handheld-ui/doc/images/hyperos-*.png`
 
 ## 目标与边界
 
@@ -37,14 +38,14 @@
 
 > 以下为 LVGL host preview 生成的 1024×600 预览；实机颜色/亮度以面板为准。
 
-![首页深色](../images/hyperos-home-dark.png)
-![首页第二页](../images/hyperos-home-page2-dark.png)
-![首页浅色](../images/hyperos-home-light.png)
-![设置深色](../images/hyperos-settings-dark.png)
-![设置浅色](../images/hyperos-settings-light.png)
-![文件](../images/hyperos-files-dark.png)
-![时钟](../images/hyperos-clock-dark.png)
-![计算器](../images/hyperos-calc-dark.png)
+![首页深色](../../../../package/handheld-ui/doc/images/hyperos-home-dark.png)
+![首页第二页](../../../../package/handheld-ui/doc/images/hyperos-home-page2-dark.png)
+![首页浅色](../../../../package/handheld-ui/doc/images/hyperos-home-light.png)
+![设置深色](../../../../package/handheld-ui/doc/images/hyperos-settings-dark.png)
+![设置浅色](../../../../package/handheld-ui/doc/images/hyperos-settings-light.png)
+![文件](../../../../package/handheld-ui/doc/images/hyperos-files-dark.png)
+![时钟](../../../../package/handheld-ui/doc/images/hyperos-clock-dark.png)
+![计算器](../../../../package/handheld-ui/doc/images/hyperos-calc-dark.png)
 
 ## 首页
 

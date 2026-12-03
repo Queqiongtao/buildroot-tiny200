@@ -1,0 +1,20 @@
+stateDiagram-v2
+    [*] --> Home
+    Home --> Settings: 设置 / 设备组件
+    Home --> Files: 文件
+    Home --> Clock: 时钟
+    Home --> Calc: 计算器
+    Home --> About: 关于
+    Home --> Music: 音乐
+    Home --> Photos: 照片
+    Home --> Video: 视频
+
+    Settings --> About: 关于本机
+    About --> Settings: 返回
+    Settings --> Home: 返回
+    Files --> Home: 返回
+    Clock --> Home: 返回
+    Calc --> Home: 返回
+    Music --> Home: 返回
+    Photos --> Home: 返回
+    Video --> Home: 返回

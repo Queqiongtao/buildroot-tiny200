@@ -1,0 +1,16 @@
+flowchart LR
+    FONTS["output/assets/fonts<br/>MiSans / Material Symbols"] --> CONV["lv_font_conv"]
+    CONV --> FC["src/font_*.c"]
+
+    SCRIPT["output/assets/gen_assets.py"] --> GEN["Pillow + numpy"]
+    GEN --> WC["src/wallpaper_*.c"]
+    GEN --> IC["src/img_app_*_150.c"]
+    GEN --> DEV["src/img_device_80.c"]
+    GEN --> SH["src/img_shadow_150.c"]
+
+    FC --> BUILD["handheld-ui build"]
+    WC --> BUILD
+    IC --> BUILD
+    DEV --> BUILD
+    SH --> BUILD
+    BUILD --> BIN["/usr/bin/handheld-ui"]

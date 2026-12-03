@@ -221,6 +221,9 @@ touchscreen-inverted-y;     /* Y 反向 */
 ## 掌上 UI 验证
 
 镜像默认由 `S99ui` 自动启动 `handheld-ui`（LVGL 9.6.0，HyperOS 4 柔光玻璃风格，DRM/KMS，失败回退 fbdev，evdev 触摸）。
+应用架构、启动链、UI 流程和资源生成说明见
+[handheld-ui 应用技术文档](../../../../package/handheld-ui/doc/README.md)。
+
 串口调试命令：
 
 ```sh
@@ -240,7 +243,7 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 - 在图标区左右滑动可切换第 1/2 页，顶部小组件固定不动；
   页码点跟随当前页变化；底部无 Dock 图标
 - 状态栏显示时间与 SD/WiFi/USB/电池图标；SD 挂载时高亮
-- 点击图标或 20px 标签进入应用，返回按钮回桌面
+- 点击图标或 24px 标签进入应用，返回按钮回桌面
 - 设置页为玻璃分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
 - 设置页没有“退出界面”入口；停止 UI 使用串口 `/etc/init.d/S99ui stop`
 - 文件页有搜索框、分类胶囊、SD 容量卡片和文件夹优先列表；

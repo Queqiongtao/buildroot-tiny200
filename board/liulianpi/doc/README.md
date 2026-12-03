@@ -11,11 +11,13 @@
 | `build/`            | 构建流程、产物校验清单、烧录方法 |
 | `troubleshooting/`  | 故障复盘(现象 → 根因 → 证据 → 修复 → 验证) |
 | `changes/`          | 变更记录,文件名格式 `YYYY-MM-DD-<主题>.md` |
+| `package/handheld-ui/doc/` | `handheld-ui` 应用架构、流程、资源和调试文档 |
 
 ## 文档索引
 
 - [启动流程与 NOR 分区布局](boot/boot-flow-and-flash-layout.md)
 - [构建、校验与烧录](build/build-and-verify.md)
+- [handheld-ui 应用技术文档](../../../package/handheld-ui/doc/README.md)
 - [故障复盘:rootfs 属主错误导致系统以非 root 启动](troubleshooting/rootfs-uid1000-setuid-busybox.md)
 - [故障复盘:sun4i-drm 不注册(panel compatible 无匹配)](troubleshooting/drm-not-binding-simple-panel-compatible.md)
 - [故障复盘:DRM atomic commit 返回 -EACCES(master 在错误的 fd 上)](troubleshooting/drm-atomic-commit-eacces-not-master.md)

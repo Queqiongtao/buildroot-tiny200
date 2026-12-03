@@ -1,0 +1,14 @@
+flowchart TD
+    INIT["init"] --> S99["/etc/init.d/S99ui"]
+    S99 --> SUP["ui-supervisor (shell)"]
+    SUP --> UI["handheld-ui (C + LVGL)"]
+
+    UI --> LVGL["LVGL 9.6"]
+    LVGL --> DRM["DRM/KMS /dev/dri/card0"]
+    LVGL --> FB["fbdev /dev/fb0 (fallback)"]
+    LVGL --> INPUT["evdev /dev/input/event0 (GT911)"]
+
+    UI --> CONF["/root/.handheld-ui.conf"]
+    UI --> HWC["/root/.hwclock"]
+    UI --> TINY["tinymix (volume)"]
+    UI --> SD["/mnt/sd (files page)"]

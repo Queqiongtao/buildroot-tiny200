@@ -173,6 +173,7 @@ audio-test                        # 播放内置测试音
 
 UI 退出后由 `ui-supervisor` 自动重启；调试时可用 `/etc/init.d/S99ui stop` 停止。WiFi、电池、背光亮度当前为 UI 占位，
 硬件接入后再补。详见
+[handheld-ui 应用技术文档](package/handheld-ui/doc/README.md) 和
 [HyperOS 4 风格 UI 变更记录](board/liulianpi/doc/changes/2026-12-03-handheld-ui-hyperos4.md)。
 
 ### 8. 烧录

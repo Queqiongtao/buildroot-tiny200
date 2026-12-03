@@ -1,0 +1,8 @@
+flowchart TD
+    INIT["init"] --> S99["/etc/init.d/S99ui start"]
+    S99 --> SUP["ui-supervisor"]
+    SUP --> UI["/usr/bin/handheld-ui"]
+    UI --> LOOP["lv_timer_handler() 主循环"]
+    UI -->|"退出/崩溃"| SUP
+    SUP -->|"1 秒后重启"| UI
+    SUP -->|"连续失败 5 次"| STOP["停止重启"]

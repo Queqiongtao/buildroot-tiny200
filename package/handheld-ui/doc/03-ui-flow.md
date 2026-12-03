@@ -1,0 +1,189 @@
+# 03 UI 流程
+
+## 首页结构
+
+```text
+┌──────────────────────────────────────────────┐
+│ 状态栏 0–40                                   │
+│ 时间        SD / WiFi / USB / 电池            │
+├──────────────────────────────────────────────┤
+│ 大时钟/日期 600×90   设备状态 360×90          │
+│ 24,48                640,48                   │
+├──────────────────────────────────────────────┤
+│ 3×2 应用区 0,154 1024×386                     │
+│   [设置]   [文件]   [时钟]                    │
+│   [计算器] [关于]   [音乐]                    │
+│                                               │
+│ 页码点 y=556                                  │
+│ 手势条 y=590                                  │
+└──────────────────────────────────────────────┘
+```
+
+- 首页不可垂直滚动
+- 图标区是 `lv_tileview`，只允许水平滑动
+- 第 1 页 6 个应用，第 2 页 2 个应用
+- 第 2 页的两个图标居中排布
+- 页码点跟随当前 tile 更新
+- 底部没有 Dock
+
+## 首页创建顺序
+
+`home_create()`：
+
+1. 创建 screen，设置背景色
+2. 加载 `wallpaper_home_dark/light`
+3. `ui_statusbar()`
+4. 创建左侧时钟组件的文字、日期、时区
+5. 创建设备状态组件三行：SD、USB、音量
+6. 在设备组件上覆盖一个透明 button，点击进入设置
+7. 创建 `lv_tileview`
+8. 创建 2 个 tile，调用 `home_page_fill(tile, 0/1)`
+9. 注册 `LV_EVENT_VALUE_CHANGED`，更新页码点
+10. 创建页码点容器
+11. 创建首页定时器并立即刷新一次
+
+## 应用分页
+
+| 页面 | 应用 |
+| --- | --- |
+| 第 1 页 | 设置、文件、时钟、计算器、关于、音乐 |
+| 第 2 页 | 照片、视频 |
+
+`home_page_fill()` 规则：
+
+- 每页最多 6 个
+- 3 列 × 2 行
+- 列 x：`129 / 437 / 745`
+- 行 y：`0 / 200`（相对 tileview）
+- 图标 150×150
+- 图标下标签：MiSans DemiBold 24px，宽 150
+- 当页只有 2 个应用时，x 改为 `283 / 591`，居中
+- 图标和标签都可点击
+
+## 导航
+
+```mermaid
+stateDiagram-v2
+    [*] --> Home
+    Home --> Settings: 设置 / 设备组件
+    Home --> Files: 文件
+    Home --> Clock: 时钟
+    Home --> Calc: 计算器
+    Home --> About: 关于
+    Home --> Music: 音乐
+    Home --> Photos: 照片
+    Home --> Video: 视频
+
+    Settings --> About: 关于本机
+    About --> Settings: 返回
+    Settings --> Home: 返回
+    Files --> Home: 返回
+    Clock --> Home: 返回
+    Calc --> Home: 返回
+    Music --> Home: 返回
+    Photos --> Home: 返回
+    Video --> Home: 返回
+```
+
+同一份源码见 [diagrams/ui-navigation.mmd](diagrams/ui-navigation.mmd)。
+
+### 打开应用
+
+`app_open(scr)`：
+
+- 当前 screen 是首页：`home_screen = NULL`，不压栈
+- 当前 screen 不是首页：把当前 screen 压入 `nav_stack`
+- `lv_screen_load_anim(..., LV_SCREEN_LOAD_ANIM_OVER_LEFT, 200, 0, from_home)`
+- 从首页打开时，旧首页在动画结束后自动删除
+
+### 返回
+
+`back_click_cb()`：
+
+- `nav_depth > 0`：弹出最近一个 screen
+- `nav_depth == 0`：重新 `home_create()`，设为 `home_screen`
+- 使用 `LV_SCREEN_LOAD_ANIM_OVER_RIGHT, 200`
+
+`nav_stack` 最大 4 层，避免无限嵌套。
+
+## 页面清单
+
+| 页面 | 创建函数 | 状态 | 说明 |
+| --- | --- | --- | --- |
+| 首页 | `home_create()` | 完成 | 时钟/设备组件、分页图标 |
+| 设置 | `settings_create()` | 完成 | 设备卡片、网络、显示、声音、系统 |
+| 文件 | `files_create()` | 完成 | SD 卡容量、文件夹优先列表 |
+| 时钟 | `clock_create()` | 完成 | 大时间、日期、世界时钟/闹钟卡片 |
+| 计算器 | `calc_create()` | 完成 | 4×4 按键、错误显示 |
+| 关于 | `about_create()` | 完成 | 设备/系统信息、滚动 |
+| 音乐 | `music_create()` | 占位 | `placeholder_create()` |
+| 照片 | `photos_create()` | 占位 | `placeholder_create()` |
+| 视频 | `video_create()` | 占位 | `placeholder_create()` |
+
+## 应用页统一外壳
+
+`ui_std_screen(title, &content)`：
+
+- 设置背景图 `wallpaper_app_dark/light`
+- 状态栏
+- 40×40 返回按钮，位置 `(24, 50)`
+- 24px 标题，位置 `(80, 56)`
+- 内容容器：`(0, 112, 1024, 488)`
+- 内容可垂直滚动
+- 手势条 `(462, 590, 100, 4)`
+
+因此所有应用页共享相同的头部、状态栏和返回行为。
+
+## 设置页主题切换
+
+`theme_switch_cb()`：
+
+1. 更新 `dark_theme`
+2. `config_save()`
+3. 80ms 后 `theme_reload_cb()`
+4. `theme_reload_cb()` 创建新的 `settings_create()`，使用
+   `LV_SCREEN_LOAD_ANIM_NONE` 和 `auto_del=true` 替换当前设置页
+
+因为首页壁纸/图标颜色依赖主题，返回首页时会重新 `home_create()` 并加载对应
+深/浅资源。
+
+## 定时器与生命周期
+
+| 页面 | ctx/定时器 | 删除处理 |
+| --- | --- | --- |
+| 状态栏 | `status_ctx_t` + 1s timer | `status_delete_cb()` |
+| 首页 | `home_ctx_t` + 1s timer | `home_delete_cb()` |
+| 时钟 | `clock_ctx_t` + 1s timer | `clock_delete_cb()` |
+| 设置 | 主题重载 80ms timer | `theme_timer_delete_cb()` |
+| 时间保存 | 全局 60s timer | 进程退出时结束 |
+
+所有页面都是 LVGL screen 对象。screen 删除时，注册在 screen 上的
+`LV_EVENT_DELETE` 回调负责释放资源。
+
+## 应用页滚动与布局
+
+- 设置/关于页内容超过一屏，使用垂直滚动
+- 文件页列表由 `count * 57` 高度的玻璃卡片承载
+- 计算器页面固定 4×4，不滚动
+- 时钟页固定内容
+- 占位页使用 150px 图标 + “功能开发中 / 敬请期待”
+
+## 主题与视觉约定
+
+- 深色为默认主题（`dark_theme = 1`）
+- 状态栏时间 18px
+- 页面标题 24px
+- 正文/设置行 18px
+- 辅助文字 16px
+- 首页应用名 24px
+- 大数字 48px
+- 计算器按键 28px
+- UI 图标 22/44px Material Symbols Rounded
+
+## 相关文件
+
+- `src/main.c`
+- `src/ui_icons.h`
+- `src/ui_images.h`
+- `doc/04-assets-and-fonts.md`
+- `doc/07-adding-a-page.md`
