@@ -220,7 +220,7 @@ touchscreen-inverted-y;     /* Y 反向 */
 
 ## 掌上 UI 验证
 
-镜像默认由 `S99ui` 自动启动 `handheld-ui`（LVGL 9.6.0，DRM/KMS，失败回退 fbdev，evdev 触摸）。
+镜像默认由 `S99ui` 自动启动 `handheld-ui`（LVGL 9.6.0，HyperOS 4 柔光玻璃风格，DRM/KMS，失败回退 fbdev，evdev 触摸）。
 串口调试命令：
 
 ```sh
@@ -235,14 +235,16 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 
 预期：
 
-- 开机直接进入中文主界面，状态栏显示时间与 SD/WiFi/USB/电池图标，
-  应用网格使用图标字体，Dock 为不透明圆角面板
-- 点击图标进入应用，返回按钮回桌面
-- 设置页为分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
+- 开机直接进入 HyperOS 4 风格主界面：大时钟/日期、设备状态小组件、
+  96px 2.5D 图标网格、玻璃 Dock、页码胶囊和短手势条
+- 状态栏显示时间与 SD/WiFi/USB/电池图标；SD 挂载时高亮
+- 点击图标或图标下的标签进入应用，返回按钮回桌面
+- 设置页为玻璃分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
 - 设置页没有“退出界面”入口；停止 UI 使用串口 `/etc/init.d/S99ui stop`
-- 文件应用能列出 `/mnt/sd`，文件夹排在文件前面，显示图标/名称/大小
+- 文件页有搜索框、分类胶囊、SD 容量卡片和文件夹优先列表；
+  搜索框/胶囊首版为视觉占位
 - 从设置进入“关于”，返回应回到设置而不是桌面
-- 时钟每秒更新，计算器数字/运算符/功能键分色
+- 时钟每秒更新，底部显示世界时钟/闹钟卡片；计算器数字/运算符分色
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启，串口会打印
   `ui-supervisor: handheld-ui exited rc=...`
 - 串口没有 `[Error] drmSetMaster failed` 或

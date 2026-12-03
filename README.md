@@ -158,9 +158,11 @@ audio-test                        # 播放内置测试音
 
 ### 7. 掌上 UI（默认自启动）
 
-镜像默认在开机后自动启动 `handheld-ui`：LVGL 9.6.0，中文 iOS 风格桌面，
-使用 DRM/KMS `/dev/dri/card0`（失败回退 `/dev/fb0`）和 `/dev/input/event0`。主界面包含状态栏、应用网格和 Dock，
-内置设置、文件、时钟、计算器、关于。
+镜像默认在开机后自动启动 `handheld-ui`：LVGL 9.6.0，中文
+**澎湃 OS 4 柔光玻璃风格**桌面，使用 DRM/KMS `/dev/dri/card0`
+（失败回退 `/dev/fb0`）和 `/dev/input/event0`。主界面包含大时钟/
+设备状态小组件、2.5D 应用网格、玻璃 Dock，内置设置、文件、时钟、
+计算器、关于。
 
 串口调试：
 
@@ -171,7 +173,7 @@ audio-test                        # 播放内置测试音
 
 UI 退出后由 `ui-supervisor` 自动重启；调试时可用 `/etc/init.d/S99ui stop` 停止。WiFi、电池、背光亮度当前为 UI 占位，
 硬件接入后再补。详见
-[掌上 UI 变更记录](board/liulianpi/doc/changes/2026-12-02-handheld-ui.md)。
+[HyperOS 4 风格 UI 变更记录](board/liulianpi/doc/changes/2026-12-03-handheld-ui-hyperos4.md)。
 
 ### 8. 烧录
 

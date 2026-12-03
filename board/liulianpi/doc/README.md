@@ -32,6 +32,7 @@
 - [变更记录 2026-12-02:集成 LVGL 9.6.0 与 lvgl-demo](changes/2026-12-02-lvgl.md)
 - [变更记录 2026-12-02:掌上 UI 与开机自启动](changes/2026-12-02-handheld-ui.md)
 - [变更记录 2026-12-03:移除界面内退出入口,supervisor 自愈](changes/2026-12-03-handheld-ui-no-exit.md)
+- [变更记录 2026-12-03:HyperOS 4 柔光玻璃风格 UI](changes/2026-12-03-handheld-ui-hyperos4.md)
 
 ## 维护约定
 

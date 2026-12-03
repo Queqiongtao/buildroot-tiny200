@@ -19,6 +19,10 @@
   - `package/handheld-ui/src/LICENSE-FontAwesome.txt`
   - `board/liulianpi/f1c100s/liulianpi_defconfig`
 
+> 2026-12-03 已切换为澎湃 OS 4 柔光玻璃风格，见
+> [HyperOS 4 风格 UI](2026-12-03-handheld-ui-hyperos4.md)。
+> 以下 iOS 风格内容保留为历史记录。
+
 ## 目标
 
 - 上电后自动进入主界面，不再需要手工运行 demo
