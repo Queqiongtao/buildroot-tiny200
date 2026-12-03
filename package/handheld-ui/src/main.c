@@ -61,7 +61,6 @@ typedef struct app app_t;
 struct app {
 	const char *name;
 	const lv_image_dsc_t *icon140;
-	const lv_image_dsc_t *icon72;
 	lv_obj_t *(*create)(void);
 };
 
@@ -1612,14 +1611,14 @@ static lv_obj_t *video_create(void)
 /* ------------------------------------------------------------------ */
 
 static const app_t apps[] = {
-	{ "设置", &img_app_settings_140, &img_app_settings_72, settings_create },
-	{ "文件", &img_app_files_140, &img_app_files_72, files_create },
-	{ "时钟", &img_app_clock_140, &img_app_clock_72, clock_create },
-	{ "计算器", &img_app_calc_140, &img_app_calc_72, calc_create },
-	{ "关于", &img_app_about_140, &img_app_about_72, about_create },
-	{ "音乐", &img_app_music_140, &img_app_music_72, music_create },
-	{ "照片", &img_app_photos_140, &img_app_photos_72, photos_create },
-	{ "视频", &img_app_video_140, &img_app_video_72, video_create },
+	{ "设置", &img_app_settings_140, settings_create },
+	{ "文件", &img_app_files_140, files_create },
+	{ "时钟", &img_app_clock_140, clock_create },
+	{ "计算器", &img_app_calc_140, calc_create },
+	{ "关于", &img_app_about_140, about_create },
+	{ "音乐", &img_app_music_140, music_create },
+	{ "照片", &img_app_photos_140, photos_create },
+	{ "视频", &img_app_video_140, video_create },
 };
 
 typedef struct {
@@ -1686,8 +1685,7 @@ static lv_obj_t *home_icon(lv_obj_t *parent, const app_t *app,
 	lv_obj_t *img;
 
 	shadow = lv_image_create(parent);
-	lv_image_set_src(shadow, size >= 140 ? &img_shadow_140 :
-						 &img_shadow_72);
+	lv_image_set_src(shadow, &img_shadow_140);
 	lv_obj_set_pos(shadow, x, y + size - 20);
 	lv_obj_remove_flag(shadow, LV_OBJ_FLAG_CLICKABLE);
 
@@ -1786,8 +1784,6 @@ static lv_obj_t *home_create(void)
 	lv_obj_t *dot;
 	home_ctx_t *ctx = calloc(1, sizeof(*ctx));
 	unsigned int i;
-	static const int dock_x[] = { 166, 352, 538, 724 };
-	static const int dock_apps[] = { 0, 1, 2, 4 };
 
 	if (!ctx)
 		return NULL;
@@ -1919,7 +1915,7 @@ static lv_obj_t *home_create(void)
 
 	/* page dots */
 	dotbar = lv_obj_create(scr);
-	lv_obj_set_pos(dotbar, 0, 576);
+	lv_obj_set_pos(dotbar, 0, 530);
 	lv_obj_set_size(dotbar, SCREEN_W, 12);
 	lv_obj_set_style_bg_opa(dotbar, LV_OPA_TRANSP, 0);
 	lv_obj_set_style_border_width(dotbar, 0, 0);
@@ -1942,14 +1938,6 @@ static lv_obj_t *home_create(void)
 		ctx->dots[i] = dot;
 	}
 	home_page_update(ctx, 0);
-
-	/* dock */
-	for (i = 0; i < sizeof(dock_apps) / sizeof(dock_apps[0]); i++) {
-		int idx = dock_apps[i];
-
-		home_icon(scr, &apps[idx], apps[idx].icon72,
-			  dock_x[i], 494, 72);
-	}
 
 	ctx->timer = lv_timer_create(home_update_cb, 1000, ctx);
 	lv_obj_add_event_cb(scr, home_delete_cb, LV_EVENT_DELETE, ctx);

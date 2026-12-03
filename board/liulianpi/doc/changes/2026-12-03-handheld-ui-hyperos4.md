@@ -16,10 +16,8 @@
   - `package/handheld-ui/src/font_icon_44.c`
   - `package/handheld-ui/src/wallpaper_*.c`
   - `package/handheld-ui/src/img_app_*_140.c`
-  - `package/handheld-ui/src/img_app_*_72.c`
   - `package/handheld-ui/src/img_device_80.c`
   - `package/handheld-ui/src/img_shadow_140.c`
-  - `package/handheld-ui/src/img_shadow_72.c`
   - `package/handheld-ui/handheld-ui.mk`
   - `package/lvgl/lv_conf.h`
   - `board/liulianpi/doc/images/hyperos-*.png`
@@ -30,7 +28,7 @@
   抽象分层壁纸、2.5D 应用图标、玻璃质感卡片、圆润大圆角、更粗的状态栏图标、
   更短的手势条、MiSans 字体。
 - F1C100s 没有 GPU，**不做实时高斯模糊/折射/光场**。采用静态近似：
-  - 首页壁纸预先合成玻璃小组件、Dock 和手势条
+  - 首页壁纸预先合成玻璃小组件和手势条
   - 应用页使用预渲染模糊壁纸背景 + 实色渐变玻璃卡片
   - 2.5D 图标使用预渲染 ARGB 位图，圆角不靠运行时模糊
   - 图标阴影使用可复用的软阴影小图，随图标一起移动
@@ -55,16 +53,16 @@
   - 抽象分层渐变背景
   - 左侧 600×90 大时钟/日期玻璃卡片
   - 右侧 360×90 设备状态玻璃卡片
-  - 80,484 起始的 864×92 Dock 玻璃面板
   - 100×4 手势条烘焙进壁纸
   - 页码点和图标阴影不烘焙，运行时跟随页面/图标绘制
+  - 不保留底部 Dock，4 个 Dock 图标已移除
 - 大时钟：48px MiSans Light，显示 HH:MM、18px 日期和 16px“北京时间”
 - 设备状态：SD 卡、USB 供电、音量三行 18px 文本，点击进入设置
 - 首页图标区：`lv_tileview` 横向分页，3 列 × 2 行，每页最多 6 个应用
-  - 第 1 页 6 个，第 2 页 2 个；顶部小组件和底部 Dock 固定不动
+  - 第 1 页 6 个，第 2 页 2 个；顶部小组件固定不动
   - 140px 2.5D 图标，20px MiSans DemiBold 应用名，图标和标签都可点击
   - 拖动图标区左右滑动，松手自动吸附；页码点跟随当前页变化
-- Dock：4 个 72px 2.5D 图标，居中分布
+- 页码点位于 y=530，手势条位于 y=590，底部不再有 Dock 图标
 - 状态栏：18px 时间 + 22px Material Symbols Rounded 图标，
   SD 卡挂载时主色高亮
 
@@ -76,10 +74,9 @@
   - 纵向渐变、顶部柔光、1px 内高光边框、底部内阴影
   - 字形使用白色纵向渐变和柔和投影，避免硬阴影“贴纸感”
   - 移除旧的底部 `arc`，不再出现左右黑色圆弧线
-  - 140px 首页图标、72px Dock 图标、80px 设备图标
+  - 140px 首页图标、80px 设备图标
   - ARGB8888 保留 squircle 透明边缘
-- 首页图标阴影使用 140×24 / 72×16 的 ARGB 软阴影小图，
-  与图标同层移动；Dock 面板仍烘焙在壁纸中
+- 首页图标阴影使用 140×24 的 ARGB 软阴影小图，与图标同层移动
 - 壁纸/图标生成脚本：`output/assets/gen_assets.py`（构建产物目录，不进入 rootfs）
 - 使用原创抽象壁纸，不直接使用小米版权壁纸或图标资源
 
@@ -150,21 +147,22 @@
 - 构建产物：
 
   ```text
-  handheld-ui       6608624 B
-  rootfs.squashfs   4161536 B（7MiB 限制，余量 3178496 B）
+  handheld-ui       6436592 B
+  rootfs.squashfs   4128768 B（7MiB 限制，余量 3211264 B）
   ```
 
 - 旧 iOS 风格的 FontAwesome/Noto 字体已从构建中移除
 - `LV_FONT_MONTSERRAT_16/28/48` 关闭，只保留默认 14px
 - MiSans 16px 子集从 1193 字缩减到实际 UI 字符；新增 18/20/24px 子集，移除 22px
 - 首页 140px ARGB 图标和软阴影是主要体积增量，rootfs 仍有约 3.0MiB 余量
+- 移除 72px Dock 图标和 `img_shadow_72` 后，二进制和 rootfs 略有缩小
 
 ## 验证
 
 - 已用 LVGL host preview 生成 1024×600 深/浅色预览，包含首页第二页
 - 目标镜像构建通过
 - 实机需要重点验证：
-  - 首页大时钟/设备状态/140px 2.5D 图标/Dock
+  - 首页大时钟/设备状态/140px 2.5D 图标
   - 图标区左右滑动是否顺滑、页码点是否跟随、图标点击是否正常
   - 深/浅主题切换后首页和应用页背景
   - 设置滑动/switch/音量滑杆，确认不再误触退出

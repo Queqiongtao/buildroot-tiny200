@@ -22,23 +22,14 @@ HANDHELD_UI_IMAGES = \
 	wallpaper_app_light.c \
 	img_device_80.c \
 	img_shadow_140.c \
-	img_shadow_72.c \
 	img_app_settings_140.c \
-	img_app_settings_72.c \
 	img_app_files_140.c \
-	img_app_files_72.c \
 	img_app_clock_140.c \
-	img_app_clock_72.c \
 	img_app_calc_140.c \
-	img_app_calc_72.c \
 	img_app_about_140.c \
-	img_app_about_72.c \
 	img_app_music_140.c \
-	img_app_music_72.c \
 	img_app_photos_140.c \
-	img_app_photos_72.c \
-	img_app_video_140.c \
-	img_app_video_72.c
+	img_app_video_140.c
 
 HANDHELD_UI_SOURCES = main.c $(HANDHELD_UI_FONTS) $(HANDHELD_UI_IMAGES)
 
