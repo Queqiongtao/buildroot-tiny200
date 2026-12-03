@@ -37,15 +37,19 @@
 #define SD_PATH "/mnt/sd"
 #endif
 
-#define FONT_ZH       (&ui_font_mi_16)
-#define FONT_TITLE    (&ui_font_mi_22)
+#define FONT_SMALL    (&ui_font_mi_16)
+#define FONT_ZH       (&ui_font_mi_18)
+#define FONT_APP      (&ui_font_mi_20)
+#define FONT_TITLE    (&ui_font_mi_24)
 #define FONT_KEY      (&ui_font_mi_28)
 #define FONT_NUM      (&ui_font_mi_48)
 #define FONT_ICON     (&ui_font_icon_22)
 #define FONT_ICON_BIG (&ui_font_icon_44)
 
 LV_FONT_DECLARE(ui_font_mi_16);
-LV_FONT_DECLARE(ui_font_mi_22);
+LV_FONT_DECLARE(ui_font_mi_18);
+LV_FONT_DECLARE(ui_font_mi_20);
+LV_FONT_DECLARE(ui_font_mi_24);
 LV_FONT_DECLARE(ui_font_mi_28);
 LV_FONT_DECLARE(ui_font_mi_48);
 LV_FONT_DECLARE(ui_font_icon_22);
@@ -56,8 +60,8 @@ LV_FONT_DECLARE(ui_font_icon_44);
 typedef struct app app_t;
 struct app {
 	const char *name;
-	const lv_image_dsc_t *icon96;
-	const lv_image_dsc_t *icon64;
+	const lv_image_dsc_t *icon140;
+	const lv_image_dsc_t *icon72;
 	lv_obj_t *(*create)(void);
 };
 
@@ -426,7 +430,7 @@ static lv_obj_t *ui_section(lv_obj_t *parent, int y, const char *title)
 	lv_obj_t *label = lv_label_create(parent);
 
 	lv_obj_set_pos(label, 40, y);
-	lv_obj_set_style_text_font(label, FONT_ZH, 0);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(label, theme_text2(), 0);
 	lv_label_set_text(label, title);
 
@@ -574,7 +578,7 @@ static void ui_empty_state(lv_obj_t *parent, const char *icon,
 	lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 112);
 
 	c = lv_label_create(box);
-	lv_obj_set_style_text_font(c, FONT_ZH, 0);
+	lv_obj_set_style_text_font(c, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(c, theme_text2(), 0);
 	lv_label_set_text(c, caption);
 	lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 150);
@@ -588,7 +592,7 @@ static void ui_empty_state_image(lv_obj_t *parent, const lv_image_dsc_t *src,
 	lv_obj_t *t;
 	lv_obj_t *c;
 
-	lv_obj_set_size(box, 420, 260);
+	lv_obj_set_size(box, 420, 300);
 	lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
 	lv_obj_set_style_border_width(box, 0, 0);
 	lv_obj_set_style_pad_all(box, 0, 0);
@@ -597,20 +601,20 @@ static void ui_empty_state_image(lv_obj_t *parent, const lv_image_dsc_t *src,
 
 	img = lv_image_create(box);
 	lv_image_set_src(img, src);
-	lv_obj_set_size(img, 96, 96);
+	lv_obj_set_size(img, 140, 140);
 	lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 0);
 
 	t = lv_label_create(box);
 	lv_obj_set_style_text_font(t, FONT_TITLE, 0);
 	lv_obj_set_style_text_color(t, theme_text(), 0);
 	lv_label_set_text(t, title);
-	lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 112);
+	lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 160);
 
 	c = lv_label_create(box);
-	lv_obj_set_style_text_font(c, FONT_ZH, 0);
+	lv_obj_set_style_text_font(c, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(c, theme_text2(), 0);
 	lv_label_set_text(c, caption);
-	lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 150);
+	lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 202);
 }
 
 static void ui_chip(lv_obj_t *parent, int x, int y, int w, const char *text,
@@ -799,7 +803,7 @@ static lv_obj_t *ui_std_screen(const char *title, lv_obj_t **content_out)
 	lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
 
 	lv_obj_t *gesture = lv_obj_create(scr);
-	lv_obj_set_pos(gesture, 462, 584);
+	lv_obj_set_pos(gesture, 462, 590);
 	lv_obj_set_size(gesture, 100, 4);
 	lv_obj_set_style_bg_color(gesture, theme_text(), 0);
 	lv_obj_set_style_bg_opa(gesture, dark_theme ? LV_OPA_30 : LV_OPA_20, 0);
@@ -837,30 +841,30 @@ static lv_obj_t *settings_create(void)
 	lv_obj_add_event_cb(scr, theme_timer_delete_cb, LV_EVENT_DELETE, NULL);
 
 	/* device card */
-	card = ui_glass_card(content, 24, 8, 976, 88, CARD_RADIUS);
+	card = ui_glass_card(content, 24, 8, 976, 96, CARD_RADIUS);
 	lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_add_event_cb(card, about_click_cb, LV_EVENT_CLICKED, NULL);
 
 	device = lv_image_create(card);
-	lv_image_set_src(device, &img_device_64);
-	lv_obj_set_pos(device, 20, 12);
-	lv_obj_set_size(device, 64, 64);
+	lv_image_set_src(device, &img_device_80);
+	lv_obj_set_pos(device, 20, 8);
+	lv_obj_set_size(device, 80, 80);
 
 	title = lv_label_create(card);
-	lv_obj_set_pos(title, 100, 12);
+	lv_obj_set_pos(title, 116, 10);
 	lv_obj_set_style_text_font(title, FONT_TITLE, 0);
 	lv_obj_set_style_text_color(title, theme_text(), 0);
 	lv_label_set_text(title, "LiuLianPi 掌上终端");
 
 	title = lv_label_create(card);
-	lv_obj_set_pos(title, 100, 42);
-	lv_obj_set_style_text_font(title, FONT_ZH, 0);
+	lv_obj_set_pos(title, 116, 46);
+	lv_obj_set_style_text_font(title, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(title, theme_text2(), 0);
 	lv_label_set_text(title, "F1C100s · 1024 × 600");
 
 	title = lv_label_create(card);
-	lv_obj_set_pos(title, 100, 66);
-	lv_obj_set_style_text_font(title, FONT_ZH, 0);
+	lv_obj_set_pos(title, 116, 68);
+	lv_obj_set_style_text_font(title, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(title, theme_text3(), 0);
 	lv_label_set_text(title, "LiuLianPi UI 1.0");
 
@@ -871,7 +875,7 @@ static lv_obj_t *settings_create(void)
 	lv_obj_align(icon, LV_ALIGN_RIGHT_MID, -16, 0);
 
 	/* network */
-	y = 112;
+	y = 120;
 	ui_section(content, y, "网络与连接");
 	group = ui_glass_card(content, 24, y + 24, 976, 112, CARD_RADIUS);
 	r = ui_row(group, 0, 56, UI_ICON_WIFI, color_hex(0x4A9EFF),
@@ -881,7 +885,7 @@ static lv_obj_t *settings_create(void)
 		   "USB", "外部供电", false);
 
 	/* display */
-	y = 264;
+	y = 272;
 	ui_section(content, y, "显示与亮度");
 	group = ui_glass_card(content, 24, y + 24, 976, 112, CARD_RADIUS);
 	r = ui_row(group, 0, 56, UI_ICON_MOON, color_hex(0x8B7CFF),
@@ -900,7 +904,7 @@ static lv_obj_t *settings_create(void)
 		   "亮度", "未接入", false);
 
 	/* sound */
-	y = 416;
+	y = 424;
 	ui_section(content, y, "声音与振动");
 	group = ui_glass_card(content, 24, y + 24, 976, 84, CARD_RADIUS);
 	row = lv_obj_create(group);
@@ -943,7 +947,7 @@ static lv_obj_t *settings_create(void)
 			    vol_label);
 
 	/* system */
-	y = 540;
+	y = 548;
 	ui_section(content, y, "系统");
 	group = ui_glass_card(content, 24, y + 24, 976, 112, CARD_RADIUS);
 	r = ui_row(group, 0, 56, UI_ICON_INFO, color_hex(0x4CD6E8),
@@ -1505,31 +1509,31 @@ static lv_obj_t *about_create(void)
 			  (1024ULL * 1024ULL);
 	(void)gethostname(host, sizeof(host) - 1);
 
-	card = ui_glass_card(content, 24, 8, 976, 120, CARD_RADIUS);
+	card = ui_glass_card(content, 24, 8, 976, 112, CARD_RADIUS);
 	img = lv_image_create(card);
-	lv_image_set_src(img, &img_device_64);
-	lv_obj_set_pos(img, 24, 28);
-	lv_obj_set_size(img, 64, 64);
+	lv_image_set_src(img, &img_device_80);
+	lv_obj_set_pos(img, 22, 16);
+	lv_obj_set_size(img, 80, 80);
 
 	label = lv_label_create(card);
-	lv_obj_set_pos(label, 108, 20);
+	lv_obj_set_pos(label, 118, 14);
 	lv_obj_set_style_text_font(label, FONT_TITLE, 0);
 	lv_obj_set_style_text_color(label, theme_text(), 0);
 	lv_label_set_text(label, "LiuLianPi 掌上终端");
 
 	label = lv_label_create(card);
-	lv_obj_set_pos(label, 108, 52);
-	lv_obj_set_style_text_font(label, FONT_ZH, 0);
+	lv_obj_set_pos(label, 118, 50);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(label, theme_text2(), 0);
 	lv_label_set_text(label, "F1C100s · 1024 × 600");
 
 	label = lv_label_create(card);
-	lv_obj_set_pos(label, 108, 76);
-	lv_obj_set_style_text_font(label, FONT_ZH, 0);
+	lv_obj_set_pos(label, 118, 72);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(label, theme_text3(), 0);
 	lv_label_set_text(label, "LiuLianPi UI 1.0");
 
-	y = 144;
+	y = 136;
 	ui_section(content, y, "设备");
 	group = ui_glass_card(content, 24, y + 24, 976, 4 * 52, CARD_RADIUS);
 	r = ui_row(group, 0, 52, UI_ICON_COMPUTER, color_hex(0x4A9EFF),
@@ -1547,7 +1551,7 @@ static lv_obj_t *about_create(void)
 		   "存储", "", false);
 	lv_label_set_text_fmt(r.value, "%llu MB 可用", disk_mb);
 
-	y = 392;
+	y = 384;
 	ui_section(content, y, "系统");
 	group = ui_glass_card(content, 24, y + 24, 976, 4 * 52, CARD_RADIUS);
 	r = ui_row(group, 0, 52, UI_ICON_TERMINAL, color_hex(0x00C48C),
@@ -1565,10 +1569,10 @@ static lv_obj_t *about_create(void)
 		   "版本", "LiuLianPi UI 1.0", false);
 
 	footer = lv_label_create(content);
-	lv_obj_set_style_text_font(footer, FONT_ZH, 0);
+	lv_obj_set_style_text_font(footer, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(footer, theme_text3(), 0);
 	lv_label_set_text(footer, "LiuLianPi · LVGL 9.6.0 · MiSans");
-	lv_obj_align(footer, LV_ALIGN_TOP_MID, 0, 592);
+	lv_obj_align(footer, LV_ALIGN_TOP_MID, 0, 632);
 
 	return scr;
 }
@@ -1590,17 +1594,17 @@ static lv_obj_t *placeholder_create(const char *title,
 
 static lv_obj_t *music_create(void)
 {
-	return placeholder_create("音乐", &img_app_music_96);
+	return placeholder_create("音乐", &img_app_music_140);
 }
 
 static lv_obj_t *photos_create(void)
 {
-	return placeholder_create("照片", &img_app_photos_96);
+	return placeholder_create("照片", &img_app_photos_140);
 }
 
 static lv_obj_t *video_create(void)
 {
-	return placeholder_create("视频", &img_app_video_96);
+	return placeholder_create("视频", &img_app_video_140);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1608,14 +1612,14 @@ static lv_obj_t *video_create(void)
 /* ------------------------------------------------------------------ */
 
 static const app_t apps[] = {
-	{ "设置", &img_app_settings_96, &img_app_settings_64, settings_create },
-	{ "文件", &img_app_files_96, &img_app_files_64, files_create },
-	{ "时钟", &img_app_clock_96, &img_app_clock_64, clock_create },
-	{ "计算器", &img_app_calc_96, &img_app_calc_64, calc_create },
-	{ "关于", &img_app_about_96, &img_app_about_64, about_create },
-	{ "音乐", &img_app_music_96, &img_app_music_64, music_create },
-	{ "照片", &img_app_photos_96, &img_app_photos_64, photos_create },
-	{ "视频", &img_app_video_96, &img_app_video_64, video_create },
+	{ "设置", &img_app_settings_140, &img_app_settings_72, settings_create },
+	{ "文件", &img_app_files_140, &img_app_files_72, files_create },
+	{ "时钟", &img_app_clock_140, &img_app_clock_72, clock_create },
+	{ "计算器", &img_app_calc_140, &img_app_calc_72, calc_create },
+	{ "关于", &img_app_about_140, &img_app_about_72, about_create },
+	{ "音乐", &img_app_music_140, &img_app_music_72, music_create },
+	{ "照片", &img_app_photos_140, &img_app_photos_72, photos_create },
+	{ "视频", &img_app_video_140, &img_app_video_72, video_create },
 };
 
 typedef struct {
@@ -1623,6 +1627,9 @@ typedef struct {
 	lv_obj_t *date_label;
 	lv_obj_t *sd_value;
 	lv_obj_t *volume_value;
+	lv_obj_t *tv;
+	lv_obj_t *tiles[2];
+	lv_obj_t *dots[2];
 	lv_timer_t *timer;
 } home_ctx_t;
 
@@ -1675,8 +1682,16 @@ static void app_click_cb(lv_event_t *e)
 static lv_obj_t *home_icon(lv_obj_t *parent, const app_t *app,
 			   const lv_image_dsc_t *src, int x, int y, int size)
 {
-	lv_obj_t *img = lv_image_create(parent);
+	lv_obj_t *shadow;
+	lv_obj_t *img;
 
+	shadow = lv_image_create(parent);
+	lv_image_set_src(shadow, size >= 140 ? &img_shadow_140 :
+						 &img_shadow_72);
+	lv_obj_set_pos(shadow, x, y + size - 20);
+	lv_obj_remove_flag(shadow, LV_OBJ_FLAG_CLICKABLE);
+
+	img = lv_image_create(parent);
 	lv_image_set_src(img, src);
 	lv_obj_set_pos(img, x, y);
 	lv_obj_set_size(img, size, size);
@@ -1685,6 +1700,72 @@ static lv_obj_t *home_icon(lv_obj_t *parent, const app_t *app,
 	lv_obj_add_event_cb(img, app_click_cb, LV_EVENT_CLICKED, (void *)app);
 
 	return img;
+}
+
+static void home_page_update(home_ctx_t *ctx, int page)
+{
+	int i;
+
+	for (i = 0; i < 2; i++) {
+		bool active = (i == page);
+
+		lv_obj_set_width(ctx->dots[i], active ? 16 : 6);
+		lv_obj_set_style_bg_color(ctx->dots[i],
+					  active ? theme_text() : theme_text2(),
+					  0);
+		lv_obj_set_style_bg_opa(ctx->dots[i],
+					active ? LV_OPA_90 : LV_OPA_60, 0);
+	}
+}
+
+static void home_page_cb(lv_event_t *e)
+{
+	home_ctx_t *ctx = lv_event_get_user_data(e);
+	lv_obj_t *active = lv_tileview_get_tile_active(ctx->tv);
+	int page = (active == ctx->tiles[1]) ? 1 : 0;
+
+	home_page_update(ctx, page);
+}
+
+static void home_page_fill(lv_obj_t *tile, int page)
+{
+	static const int grid_x[] = { 134, 442, 750 };
+	static const int grid_y[] = { 0, 170 };
+	int first = page * 6;
+	int total = (int)(sizeof(apps) / sizeof(apps[0]));
+	int count = total - first;
+	int i;
+
+	if (count > 6)
+		count = 6;
+
+	for (i = first; i < first + count; i++) {
+		int slot = i - first;
+		int x;
+		int y = grid_y[slot / 3];
+		lv_obj_t *label;
+
+		if (count == 2)
+			x = 288 + slot * 308;
+		else if (count == 1)
+			x = 442;
+		else
+			x = grid_x[slot % 3];
+
+		home_icon(tile, &apps[i], apps[i].icon140, x, y, 140);
+
+		label = lv_label_create(tile);
+		lv_obj_set_pos(label, x, y + 142);
+		lv_obj_set_width(label, 140);
+		lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+		lv_obj_set_style_text_font(label, FONT_APP, 0);
+		lv_obj_set_style_text_color(label, theme_text(), 0);
+		lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+		lv_label_set_text(label, apps[i].name);
+		lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_add_event_cb(label, app_click_cb, LV_EVENT_CLICKED,
+				    (void *)&apps[i]);
+	}
 }
 
 static void home_widget_click_cb(lv_event_t *e)
@@ -1700,11 +1781,12 @@ static lv_obj_t *home_create(void)
 	lv_obj_t *icon;
 	lv_obj_t *btn;
 	lv_obj_t *accent;
+	lv_obj_t *tv;
+	lv_obj_t *dotbar;
+	lv_obj_t *dot;
 	home_ctx_t *ctx = calloc(1, sizeof(*ctx));
 	unsigned int i;
-	static const int grid_x[] = { 80, 336, 592, 848 };
-	static const int grid_y[] = { 184, 316 };
-	static const int dock_x[] = { 202, 388, 574, 760 };
+	static const int dock_x[] = { 166, 352, 538, 724 };
 	static const int dock_apps[] = { 0, 1, 2, 4 };
 
 	if (!ctx)
@@ -1719,8 +1801,8 @@ static lv_obj_t *home_create(void)
 
 	/* clock widget */
 	accent = lv_obj_create(scr);
-	lv_obj_set_pos(accent, 44, 72);
-	lv_obj_set_size(accent, 4, 44);
+	lv_obj_set_pos(accent, 44, 70);
+	lv_obj_set_size(accent, 4, 40);
 	lv_obj_set_style_bg_color(accent, theme_orange(), 0);
 	lv_obj_set_style_bg_opa(accent, LV_OPA_COVER, 0);
 	lv_obj_set_style_radius(accent, 2, 0);
@@ -1729,38 +1811,32 @@ static lv_obj_t *home_create(void)
 	lv_obj_remove_flag(accent, LV_OBJ_FLAG_SCROLLABLE);
 
 	ctx->time_label = lv_label_create(scr);
-	lv_obj_set_pos(ctx->time_label, 64, 58);
+	lv_obj_set_pos(ctx->time_label, 64, 50);
 	lv_obj_set_style_text_font(ctx->time_label, FONT_NUM, 0);
 	lv_obj_set_style_text_color(ctx->time_label, theme_text(), 0);
 	lv_label_set_text(ctx->time_label, "--:--");
 
 	ctx->date_label = lv_label_create(scr);
-	lv_obj_set_pos(ctx->date_label, 64, 122);
+	lv_obj_set_pos(ctx->date_label, 64, 110);
 	lv_obj_set_style_text_font(ctx->date_label, FONT_ZH, 0);
 	lv_obj_set_style_text_color(ctx->date_label, theme_text2(), 0);
 	lv_label_set_text(ctx->date_label, "----年--月--日");
 
 	label = lv_label_create(scr);
-	lv_obj_set_pos(label, 64, 146);
-	lv_obj_set_style_text_font(label, FONT_ZH, 0);
+	lv_obj_set_pos(label, 520, 112);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(label, theme_text3(), 0);
 	lv_label_set_text(label, "北京时间");
 
 	/* device widget */
-	label = lv_label_create(scr);
-	lv_obj_set_pos(label, 664, 64);
-	lv_obj_set_style_text_font(label, FONT_ZH, 0);
-	lv_obj_set_style_text_color(label, theme_text2(), 0);
-	lv_label_set_text(label, "设备状态");
-
 	icon = lv_label_create(scr);
-	lv_obj_set_pos(icon, 664, 92);
+	lv_obj_set_pos(icon, 664, 56);
 	lv_obj_set_style_text_font(icon, FONT_ICON, 0);
 	lv_obj_set_style_text_color(icon, theme_text2(), 0);
 	lv_label_set_text(icon, UI_ICON_SD);
 
 	label = lv_label_create(scr);
-	lv_obj_set_pos(label, 694, 92);
+	lv_obj_set_pos(label, 694, 56);
 	lv_obj_set_style_text_font(label, FONT_ZH, 0);
 	lv_obj_set_style_text_color(label, theme_text(), 0);
 	lv_label_set_text(label, "SD 卡");
@@ -1769,16 +1845,16 @@ static lv_obj_t *home_create(void)
 	lv_obj_set_style_text_font(ctx->sd_value, FONT_ZH, 0);
 	lv_label_set_text(ctx->sd_value, "未挂载");
 	lv_obj_set_style_text_color(ctx->sd_value, theme_text2(), 0);
-	lv_obj_align(ctx->sd_value, LV_ALIGN_TOP_RIGHT, -48, 92);
+	lv_obj_align(ctx->sd_value, LV_ALIGN_TOP_RIGHT, -48, 56);
 
 	icon = lv_label_create(scr);
-	lv_obj_set_pos(icon, 664, 116);
+	lv_obj_set_pos(icon, 664, 84);
 	lv_obj_set_style_text_font(icon, FONT_ICON, 0);
 	lv_obj_set_style_text_color(icon, theme_text2(), 0);
 	lv_label_set_text(icon, UI_ICON_USB);
 
 	label = lv_label_create(scr);
-	lv_obj_set_pos(label, 694, 116);
+	lv_obj_set_pos(label, 694, 84);
 	lv_obj_set_style_text_font(label, FONT_ZH, 0);
 	lv_obj_set_style_text_color(label, theme_text(), 0);
 	lv_label_set_text(label, "USB 供电");
@@ -1787,16 +1863,16 @@ static lv_obj_t *home_create(void)
 	lv_obj_set_style_text_font(label, FONT_ZH, 0);
 	lv_obj_set_style_text_color(label, theme_text2(), 0);
 	lv_label_set_text(label, "外部供电");
-	lv_obj_align(label, LV_ALIGN_TOP_RIGHT, -48, 116);
+	lv_obj_align(label, LV_ALIGN_TOP_RIGHT, -48, 84);
 
 	icon = lv_label_create(scr);
-	lv_obj_set_pos(icon, 664, 140);
+	lv_obj_set_pos(icon, 664, 112);
 	lv_obj_set_style_text_font(icon, FONT_ICON, 0);
 	lv_obj_set_style_text_color(icon, theme_text2(), 0);
 	lv_label_set_text(icon, UI_ICON_VOLUME);
 
 	label = lv_label_create(scr);
-	lv_obj_set_pos(label, 694, 140);
+	lv_obj_set_pos(label, 694, 112);
 	lv_obj_set_style_text_font(label, FONT_ZH, 0);
 	lv_obj_set_style_text_color(label, theme_text(), 0);
 	lv_label_set_text(label, "音量");
@@ -1805,44 +1881,74 @@ static lv_obj_t *home_create(void)
 	lv_obj_set_style_text_font(ctx->volume_value, FONT_ZH, 0);
 	lv_obj_set_style_text_color(ctx->volume_value, theme_text2(), 0);
 	lv_label_set_text_fmt(ctx->volume_value, "%d", volume);
-	lv_obj_align(ctx->volume_value, LV_ALIGN_TOP_RIGHT, -48, 140);
+	lv_obj_align(ctx->volume_value, LV_ALIGN_TOP_RIGHT, -48, 112);
 
 	btn = lv_button_create(scr);
-	lv_obj_set_pos(btn, 640, 52);
-	lv_obj_set_size(btn, 360, 116);
+	lv_obj_set_pos(btn, 640, 48);
+	lv_obj_set_size(btn, 360, 90);
 	lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
 	lv_obj_set_style_border_width(btn, 0, 0);
 	lv_obj_set_style_shadow_width(btn, 0, 0);
 	lv_obj_add_event_cb(btn, home_widget_click_cb, LV_EVENT_CLICKED, NULL);
 
-	/* app grid */
-	for (i = 0; i < sizeof(apps) / sizeof(apps[0]); i++) {
-		int col = i % 4;
-		int row = i / 4;
-		int x = grid_x[col];
-		int y = grid_y[row];
+	/* horizontally paged app grid: 3 columns x 2 rows per page */
+	tv = lv_tileview_create(scr);
+	lv_obj_set_pos(tv, 0, 144);
+	lv_obj_set_size(tv, SCREEN_W, 340);
+	lv_obj_set_style_bg_opa(tv, LV_OPA_TRANSP, 0);
+	lv_obj_set_style_border_width(tv, 0, 0);
+	lv_obj_set_style_pad_all(tv, 0, 0);
+	lv_obj_set_style_radius(tv, 0, 0);
+	lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_OFF);
+	lv_obj_set_scroll_dir(tv, LV_DIR_HOR);
+	ctx->tv = tv;
 
-		home_icon(scr, &apps[i], apps[i].icon96, x, y, 96);
+	for (i = 0; i < 2; i++) {
+		lv_obj_t *tile = lv_tileview_add_tile(tv, i, 0,
+						      LV_DIR_HOR);
 
-		label = lv_label_create(scr);
-		lv_obj_set_pos(label, x, y + 98);
-		lv_obj_set_width(label, 96);
-		lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-		lv_obj_set_style_text_font(label, FONT_ZH, 0);
-		lv_obj_set_style_text_color(label, theme_text(), 0);
-		lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
-		lv_label_set_text(label, apps[i].name);
-		lv_obj_add_flag(label, LV_OBJ_FLAG_CLICKABLE);
-		lv_obj_add_event_cb(label, app_click_cb, LV_EVENT_CLICKED,
-				    (void *)&apps[i]);
+		ctx->tiles[i] = tile;
+		lv_obj_set_style_bg_opa(tile, LV_OPA_TRANSP, 0);
+		lv_obj_set_style_border_width(tile, 0, 0);
+		lv_obj_set_style_pad_all(tile, 0, 0);
+		lv_obj_set_style_radius(tile, 0, 0);
+		lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
+		home_page_fill(tile, i);
 	}
+	lv_obj_add_event_cb(tv, home_page_cb, LV_EVENT_VALUE_CHANGED, ctx);
+
+	/* page dots */
+	dotbar = lv_obj_create(scr);
+	lv_obj_set_pos(dotbar, 0, 576);
+	lv_obj_set_size(dotbar, SCREEN_W, 12);
+	lv_obj_set_style_bg_opa(dotbar, LV_OPA_TRANSP, 0);
+	lv_obj_set_style_border_width(dotbar, 0, 0);
+	lv_obj_set_style_pad_all(dotbar, 0, 0);
+	lv_obj_set_style_pad_column(dotbar, 8, 0);
+	lv_obj_set_flex_flow(dotbar, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(dotbar, LV_FLEX_ALIGN_CENTER,
+			      LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+	lv_obj_remove_flag(dotbar, LV_OBJ_FLAG_SCROLLABLE);
+
+	for (i = 0; i < 2; i++) {
+		dot = lv_obj_create(dotbar);
+		lv_obj_set_size(dot, 6, 6);
+		lv_obj_set_style_radius(dot, 3, 0);
+		lv_obj_set_style_bg_color(dot, theme_text3(), 0);
+		lv_obj_set_style_bg_opa(dot, LV_OPA_30, 0);
+		lv_obj_set_style_border_width(dot, 0, 0);
+		lv_obj_set_style_pad_all(dot, 0, 0);
+		lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+		ctx->dots[i] = dot;
+	}
+	home_page_update(ctx, 0);
 
 	/* dock */
 	for (i = 0; i < sizeof(dock_apps) / sizeof(dock_apps[0]); i++) {
 		int idx = dock_apps[i];
 
-		home_icon(scr, &apps[idx], apps[idx].icon64,
-			  dock_x[i], 458, 64);
+		home_icon(scr, &apps[idx], apps[idx].icon72,
+			  dock_x[i], 494, 72);
 	}
 
 	ctx->timer = lv_timer_create(home_update_cb, 1000, ctx);

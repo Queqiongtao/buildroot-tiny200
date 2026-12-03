@@ -12,30 +12,33 @@ HANDHELD_UI_LICENSE_FILES = LICENSE LICENSE-MiSans.txt LICENSE-MaterialSymbols.t
 HANDHELD_UI_DEPENDENCIES = lvgl tinyalsa libdrm
 
 HANDHELD_UI_FONTS = \
-	font_mi_16.c font_mi_22.c font_mi_28.c font_mi_48.c font_icon_22.c font_icon_44.c
+	font_mi_16.c font_mi_18.c font_mi_20.c font_mi_24.c \
+	font_mi_28.c font_mi_48.c font_icon_22.c font_icon_44.c
 
 HANDHELD_UI_IMAGES = \
 	wallpaper_home_dark.c \
 	wallpaper_home_light.c \
 	wallpaper_app_dark.c \
 	wallpaper_app_light.c \
-	img_device_64.c \
-	img_app_settings_96.c \
-	img_app_settings_64.c \
-	img_app_files_96.c \
-	img_app_files_64.c \
-	img_app_clock_96.c \
-	img_app_clock_64.c \
-	img_app_calc_96.c \
-	img_app_calc_64.c \
-	img_app_about_96.c \
-	img_app_about_64.c \
-	img_app_music_96.c \
-	img_app_music_64.c \
-	img_app_photos_96.c \
-	img_app_photos_64.c \
-	img_app_video_96.c \
-	img_app_video_64.c
+	img_device_80.c \
+	img_shadow_140.c \
+	img_shadow_72.c \
+	img_app_settings_140.c \
+	img_app_settings_72.c \
+	img_app_files_140.c \
+	img_app_files_72.c \
+	img_app_clock_140.c \
+	img_app_clock_72.c \
+	img_app_calc_140.c \
+	img_app_calc_72.c \
+	img_app_about_140.c \
+	img_app_about_72.c \
+	img_app_music_140.c \
+	img_app_music_72.c \
+	img_app_photos_140.c \
+	img_app_photos_72.c \
+	img_app_video_140.c \
+	img_app_video_72.c
 
 HANDHELD_UI_SOURCES = main.c $(HANDHELD_UI_FONTS) $(HANDHELD_UI_IMAGES)
 
