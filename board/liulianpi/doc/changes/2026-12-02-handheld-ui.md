@@ -82,8 +82,9 @@ S99ui         启动 ui-supervisor
 ```
 
 - `S99ui start/stop/restart` 控制 UI
-- `ui-supervisor` 在 UI 崩溃后自动重启
-- UI 正常退出（状态 0）时 supervisor 退出，回到串口控制台
+- `ui-supervisor` 在 UI 任何退出后自动重启；只有 supervisor 收到
+  `TERM/INT`（`/etc/init.d/S99ui stop`）时才停止
+- 串口会打印 `ui-supervisor: handheld-ui exited rc=...`
 - 连续失败 5 次后停止重启，保留串口调试
 - UI 启动时优先等待 `/dev/dri/card0`，失败回退 `/dev/fb0`；同时等待 `/dev/input/event0`
 
@@ -153,7 +154,7 @@ S99ui         启动 ui-supervisor
 
 | 应用 | 说明 |
 | --- | --- |
-| 设置 | 分组列表：深色模式 switch、音量滑杆、亮度/WiFi/电池占位、关于、退出 UI |
+| 设置 | 分组列表：深色模式 switch、音量滑杆、亮度/WiFi/电池占位、关于 |
 | 文件 | 浏览 `/mnt/sd`，文件夹优先排序，显示图标、名称和大小 |
 | 时钟 | 48px 数字时间、日期，1 秒刷新 |
 | 计算器 | 四则运算，数字/运算符/功能键分色 |
@@ -282,5 +283,6 @@ cat /sys/kernel/debug/dri/0/clients
 ## 验证状态
 
 - 2026-12-02：DRM atomic master 修复后实机 UI 正常
-- 2026-12-03：界面视觉刷新完成，已用 LVGL host preview 生成 1024×600 预览；
-  实机烧录与触摸/帧率验证待做
+- 2026-12-03：界面视觉刷新完成，已用 LVGL host preview 生成 1024×600 预览
+- 2026-12-03：移除界面内“退出界面”入口，修复底部滑动误触退出；
+  supervisor 改为任何退出自动重启

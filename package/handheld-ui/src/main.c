@@ -693,12 +693,6 @@ static void about_click_cb(lv_event_t *e)
 	app_open(about_create());
 }
 
-static void exit_click_cb(lv_event_t *e)
-{
-	(void)e;
-	quit = 1;
-}
-
 static lv_obj_t *settings_create(void)
 {
 	lv_obj_t *content;
@@ -788,16 +782,10 @@ static lv_obj_t *settings_create(void)
 
 	y = 376;
 	ui_section(content, y, "系统");
-	group = ui_group(content, 20, y + 24, SCREEN_W - 40, 96);
+	group = ui_group(content, 20, y + 24, SCREEN_W - 40, 48);
 	r = ui_row(group, 0, 48, UI_ICON_INFO, color_hex(0x64D2FF),
 		   "关于本机", NULL, true);
 	lv_obj_add_event_cb(r.row, about_click_cb, LV_EVENT_CLICKED, NULL);
-	ui_separator(group, 47, 52, SCREEN_W - 40 - 68);
-	r = ui_row(group, 48, 48, UI_ICON_POWER, theme_red(),
-		   "退出界面", NULL, false);
-	lv_obj_set_style_text_color(r.title, theme_red(), 0);
-	lv_obj_add_flag(r.row, LV_OBJ_FLAG_CLICKABLE);
-	lv_obj_add_event_cb(r.row, exit_click_cb, LV_EVENT_CLICKED, NULL);
 
 	return scr;
 }
@@ -1520,6 +1508,7 @@ int main(void)
 		usleep(5000);
 	}
 
+	fprintf(stderr, "handheld-ui: exiting\n");
 	time_save();
 	fbcon_set_bind(1);
 	return 0;

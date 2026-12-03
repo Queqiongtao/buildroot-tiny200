@@ -169,7 +169,7 @@ audio-test                        # 播放内置测试音
 /etc/init.d/S99ui start     # 重新启动 UI
 ```
 
-UI 崩溃后由 `ui-supervisor` 自动重启。WiFi、电池、背光亮度当前为 UI 占位，
+UI 退出后由 `ui-supervisor` 自动重启；调试时可用 `/etc/init.d/S99ui stop` 停止。WiFi、电池、背光亮度当前为 UI 占位，
 硬件接入后再补。详见
 [掌上 UI 变更记录](board/liulianpi/doc/changes/2026-12-02-handheld-ui.md)。
 

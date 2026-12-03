@@ -239,10 +239,12 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
   应用网格使用图标字体，Dock 为不透明圆角面板
 - 点击图标进入应用，返回按钮回桌面
 - 设置页为分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
+- 设置页没有“退出界面”入口；停止 UI 使用串口 `/etc/init.d/S99ui stop`
 - 文件应用能列出 `/mnt/sd`，文件夹排在文件前面，显示图标/名称/大小
 - 从设置进入“关于”，返回应回到设置而不是桌面
 - 时钟每秒更新，计算器数字/运算符/功能键分色
-- `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启
+- `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启，串口会打印
+  `ui-supervisor: handheld-ui exited rc=...`
 - 串口没有 `[Error] drmSetMaster failed` 或
   `[Error] drmModeAtomicCommit failed`
 - 串口每秒输出 sysmon 性能行：

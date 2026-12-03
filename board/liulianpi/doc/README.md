@@ -31,6 +31,7 @@
 - [变更记录 2026-12-02:GT911 电容触摸支持](changes/2026-12-02-gt911-touch.md)
 - [变更记录 2026-12-02:集成 LVGL 9.6.0 与 lvgl-demo](changes/2026-12-02-lvgl.md)
 - [变更记录 2026-12-02:掌上 UI 与开机自启动](changes/2026-12-02-handheld-ui.md)
+- [变更记录 2026-12-03:移除界面内退出入口,supervisor 自愈](changes/2026-12-03-handheld-ui-no-exit.md)
 
 ## 维护约定
 
