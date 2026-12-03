@@ -60,7 +60,7 @@ LV_FONT_DECLARE(ui_font_icon_44);
 typedef struct app app_t;
 struct app {
 	const char *name;
-	const lv_image_dsc_t *icon140;
+	const lv_image_dsc_t *icon160;
 	lv_obj_t *(*create)(void);
 };
 
@@ -591,7 +591,7 @@ static void ui_empty_state_image(lv_obj_t *parent, const lv_image_dsc_t *src,
 	lv_obj_t *t;
 	lv_obj_t *c;
 
-	lv_obj_set_size(box, 420, 300);
+	lv_obj_set_size(box, 420, 320);
 	lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
 	lv_obj_set_style_border_width(box, 0, 0);
 	lv_obj_set_style_pad_all(box, 0, 0);
@@ -600,20 +600,20 @@ static void ui_empty_state_image(lv_obj_t *parent, const lv_image_dsc_t *src,
 
 	img = lv_image_create(box);
 	lv_image_set_src(img, src);
-	lv_obj_set_size(img, 140, 140);
+	lv_obj_set_size(img, 160, 160);
 	lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 0);
 
 	t = lv_label_create(box);
 	lv_obj_set_style_text_font(t, FONT_TITLE, 0);
 	lv_obj_set_style_text_color(t, theme_text(), 0);
 	lv_label_set_text(t, title);
-	lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 160);
+	lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 180);
 
 	c = lv_label_create(box);
 	lv_obj_set_style_text_font(c, FONT_SMALL, 0);
 	lv_obj_set_style_text_color(c, theme_text2(), 0);
 	lv_label_set_text(c, caption);
-	lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 202);
+	lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 222);
 }
 
 static void ui_chip(lv_obj_t *parent, int x, int y, int w, const char *text,
@@ -1593,17 +1593,17 @@ static lv_obj_t *placeholder_create(const char *title,
 
 static lv_obj_t *music_create(void)
 {
-	return placeholder_create("音乐", &img_app_music_140);
+	return placeholder_create("音乐", &img_app_music_160);
 }
 
 static lv_obj_t *photos_create(void)
 {
-	return placeholder_create("照片", &img_app_photos_140);
+	return placeholder_create("照片", &img_app_photos_160);
 }
 
 static lv_obj_t *video_create(void)
 {
-	return placeholder_create("视频", &img_app_video_140);
+	return placeholder_create("视频", &img_app_video_160);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1611,14 +1611,14 @@ static lv_obj_t *video_create(void)
 /* ------------------------------------------------------------------ */
 
 static const app_t apps[] = {
-	{ "设置", &img_app_settings_140, settings_create },
-	{ "文件", &img_app_files_140, files_create },
-	{ "时钟", &img_app_clock_140, clock_create },
-	{ "计算器", &img_app_calc_140, calc_create },
-	{ "关于", &img_app_about_140, about_create },
-	{ "音乐", &img_app_music_140, music_create },
-	{ "照片", &img_app_photos_140, photos_create },
-	{ "视频", &img_app_video_140, video_create },
+	{ "设置", &img_app_settings_160, settings_create },
+	{ "文件", &img_app_files_160, files_create },
+	{ "时钟", &img_app_clock_160, clock_create },
+	{ "计算器", &img_app_calc_160, calc_create },
+	{ "关于", &img_app_about_160, about_create },
+	{ "音乐", &img_app_music_160, music_create },
+	{ "照片", &img_app_photos_160, photos_create },
+	{ "视频", &img_app_video_160, video_create },
 };
 
 typedef struct {
@@ -1685,8 +1685,8 @@ static lv_obj_t *home_icon(lv_obj_t *parent, const app_t *app,
 	lv_obj_t *img;
 
 	shadow = lv_image_create(parent);
-	lv_image_set_src(shadow, &img_shadow_140);
-	lv_obj_set_pos(shadow, x, y + size - 20);
+	lv_image_set_src(shadow, &img_shadow_160);
+	lv_obj_set_pos(shadow, x, y + size - 24);
 	lv_obj_remove_flag(shadow, LV_OBJ_FLAG_CLICKABLE);
 
 	img = lv_image_create(parent);
@@ -1727,8 +1727,8 @@ static void home_page_cb(lv_event_t *e)
 
 static void home_page_fill(lv_obj_t *tile, int page)
 {
-	static const int grid_x[] = { 134, 442, 750 };
-	static const int grid_y[] = { 0, 170 };
+	static const int grid_x[] = { 124, 432, 740 };
+	static const int grid_y[] = { 0, 190 };
 	int first = page * 6;
 	int total = (int)(sizeof(apps) / sizeof(apps[0]));
 	int count = total - first;
@@ -1744,17 +1744,17 @@ static void home_page_fill(lv_obj_t *tile, int page)
 		lv_obj_t *label;
 
 		if (count == 2)
-			x = 288 + slot * 308;
+			x = 278 + slot * 308;
 		else if (count == 1)
-			x = 442;
+			x = 432;
 		else
 			x = grid_x[slot % 3];
 
-		home_icon(tile, &apps[i], apps[i].icon140, x, y, 140);
+		home_icon(tile, &apps[i], apps[i].icon160, x, y, 160);
 
 		label = lv_label_create(tile);
-		lv_obj_set_pos(label, x, y + 142);
-		lv_obj_set_width(label, 140);
+		lv_obj_set_pos(label, x, y + 162);
+		lv_obj_set_width(label, 160);
 		lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
 		lv_obj_set_style_text_font(label, FONT_APP, 0);
 		lv_obj_set_style_text_color(label, theme_text(), 0);
@@ -1889,8 +1889,8 @@ static lv_obj_t *home_create(void)
 
 	/* horizontally paged app grid: 3 columns x 2 rows per page */
 	tv = lv_tileview_create(scr);
-	lv_obj_set_pos(tv, 0, 144);
-	lv_obj_set_size(tv, SCREEN_W, 340);
+	lv_obj_set_pos(tv, 0, 150);
+	lv_obj_set_size(tv, SCREEN_W, 380);
 	lv_obj_set_style_bg_opa(tv, LV_OPA_TRANSP, 0);
 	lv_obj_set_style_border_width(tv, 0, 0);
 	lv_obj_set_style_pad_all(tv, 0, 0);
@@ -1915,7 +1915,7 @@ static lv_obj_t *home_create(void)
 
 	/* page dots */
 	dotbar = lv_obj_create(scr);
-	lv_obj_set_pos(dotbar, 0, 530);
+	lv_obj_set_pos(dotbar, 0, 550);
 	lv_obj_set_size(dotbar, SCREEN_W, 12);
 	lv_obj_set_style_bg_opa(dotbar, LV_OPA_TRANSP, 0);
 	lv_obj_set_style_border_width(dotbar, 0, 0);

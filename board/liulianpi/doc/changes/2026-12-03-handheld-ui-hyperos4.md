@@ -15,9 +15,9 @@
   - `package/handheld-ui/src/font_icon_22.c`
   - `package/handheld-ui/src/font_icon_44.c`
   - `package/handheld-ui/src/wallpaper_*.c`
-  - `package/handheld-ui/src/img_app_*_140.c`
+  - `package/handheld-ui/src/img_app_*_160.c`
   - `package/handheld-ui/src/img_device_80.c`
-  - `package/handheld-ui/src/img_shadow_140.c`
+  - `package/handheld-ui/src/img_shadow_160.c`
   - `package/handheld-ui/handheld-ui.mk`
   - `package/lvgl/lv_conf.h`
   - `board/liulianpi/doc/images/hyperos-*.png`
@@ -60,9 +60,10 @@
 - 设备状态：SD 卡、USB 供电、音量三行 18px 文本，点击进入设置
 - 首页图标区：`lv_tileview` 横向分页，3 列 × 2 行，每页最多 6 个应用
   - 第 1 页 6 个，第 2 页 2 个；顶部小组件固定不动
-  - 140px 2.5D 图标，20px MiSans DemiBold 应用名，图标和标签都可点击
+  - 图标区 y=150、高 380，行距 190
+  - 160px 2.5D 图标，20px MiSans DemiBold 应用名，图标和标签都可点击
   - 拖动图标区左右滑动，松手自动吸附；页码点跟随当前页变化
-- 页码点位于 y=530，手势条位于 y=590，底部不再有 Dock 图标
+- 页码点位于 y=550，手势条位于 y=590，底部不再有 Dock 图标
 - 状态栏：18px 时间 + 22px Material Symbols Rounded 图标，
   SD 卡挂载时主色高亮
 
@@ -74,9 +75,9 @@
   - 纵向渐变、顶部柔光、1px 内高光边框、底部内阴影
   - 字形使用白色纵向渐变和柔和投影，避免硬阴影“贴纸感”
   - 移除旧的底部 `arc`，不再出现左右黑色圆弧线
-  - 140px 首页图标、80px 设备图标
+  - 160px 首页图标、80px 设备图标
   - ARGB8888 保留 squircle 透明边缘
-- 首页图标阴影使用 140×24 的 ARGB 软阴影小图，与图标同层移动
+- 首页图标阴影使用 160×26 的 ARGB 软阴影小图，与图标同层移动
 - 壁纸/图标生成脚本：`output/assets/gen_assets.py`（构建产物目录，不进入 rootfs）
 - 使用原创抽象壁纸，不直接使用小米版权壁纸或图标资源
 
@@ -147,14 +148,14 @@
 - 构建产物：
 
   ```text
-  handheld-ui       6436592 B
-  rootfs.squashfs   4128768 B（7MiB 限制，余量 3211264 B）
+  handheld-ui       6633200 B
+  rootfs.squashfs   4145152 B（7MiB 限制，余量 3194880 B）
   ```
 
 - 旧 iOS 风格的 FontAwesome/Noto 字体已从构建中移除
 - `LV_FONT_MONTSERRAT_16/28/48` 关闭，只保留默认 14px
 - MiSans 16px 子集从 1193 字缩减到实际 UI 字符；新增 18/20/24px 子集，移除 22px
-- 首页 140px ARGB 图标和软阴影是主要体积增量，rootfs 仍有约 3.0MiB 余量
+- 首页 160px ARGB 图标和软阴影是主要体积增量，rootfs 仍有约 3.0MiB 余量
 - 移除 72px Dock 图标和 `img_shadow_72` 后，二进制和 rootfs 略有缩小
 
 ## 验证
@@ -162,7 +163,7 @@
 - 已用 LVGL host preview 生成 1024×600 深/浅色预览，包含首页第二页
 - 目标镜像构建通过
 - 实机需要重点验证：
-  - 首页大时钟/设备状态/140px 2.5D 图标
+  - 首页大时钟/设备状态/160px 2.5D 图标
   - 图标区左右滑动是否顺滑、页码点是否跟随、图标点击是否正常
   - 深/浅主题切换后首页和应用页背景
   - 设置滑动/switch/音量滑杆，确认不再误触退出
@@ -178,5 +179,5 @@
 - 文件搜索框/分类胶囊暂未接输入和过滤
 - 关于页内容超过一屏，需要滚动
 - 第 2 页只有 2 个应用，留白较多；后续新增应用会继续填入
-- 140px ARGB 图标和分页滑动对 ARM926 压力较大，实机需用 sysmon 确认 FPS
+- 160px ARGB 图标和分页滑动对 ARM926 压力较大，实机需用 sysmon 确认 FPS
 - 1024×600 下建议保持简洁；复杂动画仍受 ARM926 限制
