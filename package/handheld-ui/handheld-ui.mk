@@ -12,7 +12,7 @@ HANDHELD_UI_LICENSE_FILES = LICENSE LICENSE-MiSans.txt LICENSE-MaterialSymbols.t
 HANDHELD_UI_DEPENDENCIES = lvgl tinyalsa libdrm
 
 HANDHELD_UI_FONTS = \
-	font_mi_16.c font_mi_18.c font_mi_20.c font_mi_24.c \
+	font_mi_16.c font_mi_18.c font_mi_24.c \
 	font_mi_28.c font_mi_48.c font_icon_22.c font_icon_44.c
 
 HANDHELD_UI_IMAGES = \
@@ -21,15 +21,15 @@ HANDHELD_UI_IMAGES = \
 	wallpaper_app_dark.c \
 	wallpaper_app_light.c \
 	img_device_80.c \
-	img_shadow_160.c \
-	img_app_settings_160.c \
-	img_app_files_160.c \
-	img_app_clock_160.c \
-	img_app_calc_160.c \
-	img_app_about_160.c \
-	img_app_music_160.c \
-	img_app_photos_160.c \
-	img_app_video_160.c
+	img_shadow_150.c \
+	img_app_settings_150.c \
+	img_app_files_150.c \
+	img_app_clock_150.c \
+	img_app_calc_150.c \
+	img_app_about_150.c \
+	img_app_music_150.c \
+	img_app_photos_150.c \
+	img_app_video_150.c
 
 HANDHELD_UI_SOURCES = main.c $(HANDHELD_UI_FONTS) $(HANDHELD_UI_IMAGES)
 
