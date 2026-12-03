@@ -71,9 +71,13 @@
 ## 2.5D 图标与壁纸
 
 - 应用图标由 Material Symbols Rounded 字形 + Pillow 生成：
-  - 纵向渐变、顶部高光、内边框、底部暗边
+  - squircle 超椭圆外形，接近 HyperOS 图标轮廓
+  - 4× 超采样后 LANCZOS 缩放，边缘更干净
+  - 纵向渐变、顶部柔光、1px 内高光边框、底部内阴影
+  - 字形使用白色纵向渐变和柔和投影，避免硬阴影“贴纸感”
+  - 移除旧的底部 `arc`，不再出现左右黑色圆弧线
   - 140px 首页图标、72px Dock 图标、80px 设备图标
-  - ARGB8888 保留圆角透明边缘
+  - ARGB8888 保留 squircle 透明边缘
 - 首页图标阴影使用 140×24 / 72×16 的 ARGB 软阴影小图，
   与图标同层移动；Dock 面板仍烘焙在壁纸中
 - 壁纸/图标生成脚本：`output/assets/gen_assets.py`（构建产物目录，不进入 rootfs）
@@ -147,7 +151,7 @@
 
   ```text
   handheld-ui       6608624 B
-  rootfs.squashfs   4157440 B（7MiB 限制，余量 3182592 B）
+  rootfs.squashfs   4161536 B（7MiB 限制，余量 3178496 B）
   ```
 
 - 旧 iOS 风格的 FontAwesome/Noto 字体已从构建中移除
