@@ -277,6 +277,46 @@ echo 1 > /sys/class/vtconsole/vtcon1/bind
 
 详细说明见 `../changes/2026-12-02-handheld-ui.md`。
 
+## WiFi 验证（RTL8188ETV）
+
+```sh
+lsusb
+dmesg | grep -iE "usb|r8188eu|8188"
+ip link
+iw dev
+wifi-status
+```
+
+预期：
+
+```text
+0bda:0179 Realtek 802.11n NIC
+r8188eu 1-1:1.0 wlan0: renamed from wlan0
+```
+
+配置并连接：
+
+```sh
+wifi-connect "SSID" "password"
+iw dev wlan0 link
+udhcpc -i wlan0
+ping -c 3 192.168.1.1
+```
+
+UI 预期：
+
+- 状态栏 WiFi 图标在连接后高亮
+- 设置页 WiFi 行显示 `SSID · -65 dBm`
+- 不配置网络时显示 `未连接`，但 `wlan0` 仍应存在
+
+如果 `lsusb` 没有设备，先检查 USB Host 模式和板子 VBUS 供电。
+如果 `wlan0` 不存在：
+
+```sh
+modprobe r8188eu
+dmesg | tail -40
+```
+
 ## 烧录
 
 ### 方法一:FEL 全量烧写(推荐,NOR 无需可用 bootloader)

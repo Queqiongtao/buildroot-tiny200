@@ -40,6 +40,17 @@ UI 图标和部分字形使用 Google Material Symbols Rounded：
 
 应用图标的前景图形由项目自行绘制，不直接使用小米版权图标资源。
 
+## WiFi 固件与工具
+
+- RTL8188ETV 使用 `rtl8188eufw.bin`，来自 Buildroot `linux-firmware`
+  - 许可证文本：`LICENCE.rtlwifi_firmware.txt`
+  - 这是 Realtek 的二进制固件，不是开源代码
+- `wpa_supplicant`：BSD-3-Clause
+- `iw`：ISC
+- `wireless-regdb`：ISC/CC0（以包内许可证为准）
+
+这些是系统级依赖，不属于 `handheld-ui` 应用代码。
+
 ## 壁纸
 
 首页和应用页壁纸由项目脚本生成抽象渐变，不使用小米版权壁纸。

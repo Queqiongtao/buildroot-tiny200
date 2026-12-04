@@ -53,8 +53,8 @@ output/images/sysimage-nand.img
 
 ```text
 handheld-ui       约 6.5 MB（stripped target）
-rootfs.squashfs   约 4.12 MB
-7MiB 限制余量      约 3.2 MB
+rootfs.squashfs   约 5.28 MB
+7MiB 限制余量      约 2.0 MB
 ```
 
 具体数值以实际构建为准。rootfs 超过 7MiB 时，需要先裁剪字体、图标或壁纸。
@@ -113,6 +113,39 @@ supervisor 会把退出原因写到 `/dev/console`：
 ```text
 ui-supervisor: handheld-ui exited rc=0
 ui-supervisor: too many failures, stopping
+```
+
+### WiFi
+
+```sh
+lsusb
+dmesg | grep -iE "usb|r8188eu|8188"
+lsmod | grep r8188eu
+ip link
+iw dev
+wifi-status
+```
+
+如果 `lsusb` 没有设备：
+
+- 检查 USB Host 模式是否生效
+- 检查板子 USB VBUS 供电
+- 检查 DTB 的 `usb_otg` 是否为 `dr_mode = "host"`
+
+如果 `wlan0` 不存在：
+
+```sh
+modprobe r8188eu
+dmesg | tail -40
+```
+
+连接：
+
+```sh
+wifi-connect "SSID" "password"
+iw dev wlan0 link
+udhcpc -i wlan0
+ping -c 3 192.168.1.1
 ```
 
 ### 性能

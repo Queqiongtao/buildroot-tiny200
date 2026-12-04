@@ -17,11 +17,20 @@
 - 文件页搜索框未接输入法
 - 文件页分类胶囊（全部/图片/视频/文档/音频）只是视觉占位
 - 文件行没有打开/预览行为
-- WiFi 状态是固定文本
 - 电池状态是固定图标
 - 背光亮度是“未接入”
 - 音乐、照片、视频是占位页
 - 没有控制中心
+
+## WiFi
+
+- 当前支持 RTL8188ETV（`0bda:0179`）和 WPA/WPA2 PSK
+- 不支持 WPA3/Enterprise、AP 模式、WiFi 扫描页面
+- 密码只能通过串口 `wifi-connect` 或编辑 `/etc/wpa_supplicant.conf` 配置
+- 未配置网络时只加载驱动并显示“未连接”
+- 驱动使用内核 5.4 staging `r8188eu`，稳定性需实机验证
+- USB Host 依赖板子 VBUS 供电；`lsusb` 不出现设备时先查硬件
+- 增加 WiFi 固件、wpa_supplicant、iw 后 rootfs 余量约 2.0MB
 
 ## 交互限制
 
@@ -67,4 +76,5 @@
 - [04 资源与字体](04-assets-and-fonts.md)
 - [05 构建、烧录与调试](05-build-flash-debug.md)
 - [06 配置与存储](06-config-and-storage.md)
+- [USB WiFi RTL8188ETV 变更记录](../../../board/liulianpi/doc/changes/2026-12-04-usb-wifi-rtl8188etv.md)
 - [构建、校验与烧录](../../../board/liulianpi/doc/build/build-and-verify.md)

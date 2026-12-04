@@ -2,14 +2,15 @@
 
 ## 持久化文件
 
-`handheld-ui` 只使用两个持久化文件：
+`handheld-ui` 自身使用两个持久化文件；WiFi 配置由系统脚本单独使用：
 
 | 文件 | 内容 |
 | --- | --- |
 | `/root/.handheld-ui.conf` | 主题、音量 |
 | `/root/.hwclock` | Unix 时间戳 |
+| `/etc/wpa_supplicant.conf` | WiFi SSID/PSK |
 
-没有数据库、缓存目录或用户配置目录。
+没有数据库或用户数据目录。
 
 ## `/root/.handheld-ui.conf`
 
@@ -104,6 +105,67 @@ rm -f /root/.hwclock
 - 点击文件行没有打开/预览行为
 - 文件列表不支持滚动分页之外的虚拟化；最多 200 项
 
+## WiFi
+
+### 配置文件
+
+`/etc/wpa_supplicant.conf`：
+
+```text
+ctrl_interface=/var/run/wpa_supplicant
+ap_scan=1
+
+network={
+    ssid="MyAP"
+    psk=...
+}
+```
+
+仓库只提供空模板，真实密码不提交。根文件系统通过 JFFS2 overlay 挂载，
+`/etc/wpa_supplicant.conf` 的修改会持久化到 overlay 分区。
+
+### 串口配置
+
+```sh
+wifi-connect "SSID" "password"
+```
+
+开放网络：
+
+```sh
+wifi-connect "SSID"
+```
+
+`wifi-connect` 使用 `wpa_passphrase` 生成配置，`chmod 600`，然后重启
+`/etc/init.d/S98wifi`。
+
+### 状态
+
+```sh
+wifi-status
+```
+
+输出示例：
+
+```text
+state=up carrier=1 ssid=MyAP signal=-65 dBm ip=192.168.1.23
+```
+
+UI：
+
+- 状态栏 WiFi 图标：`carrier=1` 时高亮
+- 设置页 WiFi 行：`未检测到` / `未连接` / `SSID · -65 dBm` /
+  `SSID · 等待 IP`
+- 状态栏每秒读取 sysfs，设置页每 3 秒调用一次 `iw` + `getifaddrs()`
+
+### 服务
+
+```sh
+/etc/init.d/S98wifi start
+/etc/init.d/S98wifi stop
+/etc/init.d/S98wifi restart
+```
+
 ## 音量
 
 音量不是通过 ALSA mixer API 直接设置，而是调用 `tinymix`：
@@ -121,7 +183,6 @@ tinymix set 'Headphone PA Enable' 1
 
 以下项目当前只是 UI 占位，没有真实硬件接入：
 
-- WiFi 状态
 - 电池状态
 - 背光亮度
 - 文件搜索/分类过滤
@@ -132,6 +193,9 @@ tinymix set 'Headphone PA Enable' 1
 ## 相关文件
 
 - `src/main.c`：`config_load()`、`config_save()`、`time_load()`、`time_save()`、
-  `files_create()`、`set_volume()`
+  `files_create()`、`set_volume()`、WiFi 状态读取
+- `board/allwinner/suniv-f1c100s/rootfs/etc/init.d/S98wifi`
+- `board/allwinner/suniv-f1c100s/rootfs/usr/bin/wifi-connect`
+- `board/allwinner/suniv-f1c100s/rootfs/usr/bin/wifi-status`
 - `doc/03-ui-flow.md`
 - `doc/09-known-issues.md`

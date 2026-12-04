@@ -12,3 +12,6 @@ flowchart TD
     UI --> HWC["/root/.hwclock"]
     UI --> TINY["tinymix (volume)"]
     UI --> SD["/mnt/sd (files page)"]
+    UI --> WLAN["wlan0 sysfs / iw"]
+    WLAN --> WPA["wpa_supplicant + udhcpc"]
+    WPA --> WDRV["r8188eu + rtl8188eufw.bin"]

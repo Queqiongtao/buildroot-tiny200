@@ -4,7 +4,9 @@
 
 ```mermaid
 flowchart TD
-    INIT["init"] --> S99["/etc/init.d/S99ui start"]
+    INIT["init"] --> S98["/etc/init.d/S98wifi"]
+    S98 --> WPA["r8188eu + wpa_supplicant + udhcpc"]
+    INIT --> S99["/etc/init.d/S99ui start"]
     S99 --> SUP["ui-supervisor"]
     SUP --> UI["/usr/bin/handheld-ui"]
     UI --> LOOP["lv_timer_handler() 主循环"]
@@ -33,6 +35,30 @@ PIDFILE=/var/run/handheld-ui.pid
 
 注意：`stop` 杀的是 supervisor，不是直接杀 `handheld-ui`。supervisor 的
 TERM trap 会负责结束子进程。
+
+## S98wifi
+
+文件：`board/allwinner/suniv-f1c100s/rootfs/etc/init.d/S98wifi`
+
+行为：
+
+1. `modprobe r8188eu`
+2. 等待 `/sys/class/net/wlan0` 最多 10 秒
+3. `ifconfig wlan0 up`
+4. 如果 `/etc/wpa_supplicant.conf` 没有 `network={}`，只加载驱动并退出
+5. 有配置时启动 `/usr/sbin/wpa_supplicant -B -i wlan0 -D nl80211`
+6. `udhcpc -i wlan0 -b` 获取 DHCP 地址
+7. `stop` 时终止 `wpa_supplicant`/`udhcpc` 并 down 接口
+
+用户配置：
+
+```sh
+wifi-connect "SSID" "password"
+wifi-status
+```
+
+`S98wifi` 在 `S99ui` 之前运行，因此 UI 启动后状态栏/设置页可以读到
+`wlan0` 状态。
 
 ## ui-supervisor
 

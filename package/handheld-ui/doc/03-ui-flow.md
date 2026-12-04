@@ -155,10 +155,18 @@ stateDiagram-v2
 | 首页 | `home_ctx_t` + 1s timer | `home_delete_cb()` |
 | 时钟 | `clock_ctx_t` + 1s timer | `clock_delete_cb()` |
 | 设置 | 主题重载 80ms timer | `theme_timer_delete_cb()` |
+| 设置 WiFi 行 | 3s timer | `settings_wifi_delete_cb()` |
 | 时间保存 | 全局 60s timer | 进程退出时结束 |
 
 所有页面都是 LVGL screen 对象。screen 删除时，注册在 screen 上的
 `LV_EVENT_DELETE` 回调负责释放资源。
+
+## WiFi 状态
+
+- 状态栏 WiFi 图标每秒读取 `/sys/class/net/wlan0/carrier`
+- 设置页 WiFi 行每 3 秒读取 `iw dev wlan0 link` 和 `getifaddrs()`
+- 显示：`未检测到` / `未连接` / `SSID · -65 dBm` / `SSID · 等待 IP`
+- 状态栏只读 sysfs，不在主循环里每秒执行 `iw`
 
 ## 应用页滚动与布局
 

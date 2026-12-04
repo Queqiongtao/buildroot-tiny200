@@ -1,5 +1,7 @@
 flowchart TD
-    INIT["init"] --> S99["/etc/init.d/S99ui start"]
+    INIT["init"] --> S98["/etc/init.d/S98wifi"]
+    S98 --> WPA["r8188eu + wpa_supplicant + udhcpc"]
+    INIT --> S99["/etc/init.d/S99ui start"]
     S99 --> SUP["ui-supervisor"]
     SUP --> UI["/usr/bin/handheld-ui"]
     UI --> LOOP["lv_timer_handler() 主循环"]

@@ -79,9 +79,16 @@ flowchart TD
     UI --> HWC["/root/.hwclock"]
     UI --> TINY["tinymix (volume)"]
     UI --> SD["/mnt/sd (files page)"]
+    UI --> WLAN["wlan0 sysfs / iw"]
+    WLAN --> WPA["wpa_supplicant + udhcpc"]
+    WPA --> WDRV["r8188eu + rtl8188eufw.bin"]
 ```
 
 同一份 Mermaid 源码见 [diagrams/architecture.mmd](diagrams/architecture.mmd)。
+
+WiFi 由 `S98wifi` 独立启动：`r8188eu` staging 模块加载固件，`wpa_supplicant`
+负责关联，`udhcpc` 获取 DHCP。UI 只读取 `wlan0` 的 sysfs 和 `iw` 输出，不直接
+管理连接。
 
 ## 进程与线程模型
 

@@ -21,6 +21,7 @@ DRM/KMS（失败回退 fbdev）和 evdev。设置、文件、时钟、计算器�
 | 显示 | `/dev/dri/card0`，失败回退 `/dev/fb0` |
 | 输入 | `/dev/input/event0`（GT911） |
 | 配置 | `/root/.handheld-ui.conf` |
+| WiFi | RTL8188ETV / `wlan0` / `/etc/wpa_supplicant.conf` |
 | 时间持久化 | `/root/.hwclock` |
 
 ## 构建

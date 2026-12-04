@@ -1,0 +1,19 @@
+#!/bin/sh
+#
+# Print a one-line WiFi status for serial debugging.
+#
+IFACE=wlan0
+
+if [ ! -e "/sys/class/net/$IFACE" ]; then
+	echo "state=absent"
+	exit 1
+fi
+
+STATE=$(cat "/sys/class/net/$IFACE/operstate" 2>/dev/null)
+CARRIER=$(cat "/sys/class/net/$IFACE/carrier" 2>/dev/null)
+LINK=$(/usr/sbin/iw dev "$IFACE" link 2>/dev/null)
+SSID=$(printf '%s\n' "$LINK" | sed -n 's/^[[:space:]]*SSID: //p')
+SIGNAL=$(printf '%s\n' "$LINK" | sed -n 's/^[[:space:]]*signal: //p')
+IP=$(ifconfig "$IFACE" 2>/dev/null | sed -n -e 's/.*inet addr:\([0-9.]*\).*/\1/p' -e 's/.*inet \([0-9.]*\).*/\1/p')
+
+echo "state=$STATE carrier=$CARRIER ssid=$SSID signal=$SIGNAL ip=$IP"

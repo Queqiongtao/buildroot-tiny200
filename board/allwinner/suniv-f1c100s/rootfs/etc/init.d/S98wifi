@@ -1,0 +1,96 @@
+#!/bin/sh
+#
+# Bring up the RTL8188ETV USB WiFi adapter.
+#
+CONF=/etc/wpa_supplicant.conf
+IFACE=wlan0
+WPAPID=/var/run/wpa_supplicant.$IFACE.pid
+DHCPPID=/var/run/udhcpc.$IFACE.pid
+
+log()
+{
+	logger -t wifi "$*" 2>/dev/null || true
+}
+
+has_config()
+{
+	[ -f "$CONF" ] && grep -q '^network={' "$CONF"
+}
+
+wait_iface()
+{
+	i=0
+	while [ "$i" -lt 10 ]; do
+		[ -e "/sys/class/net/$IFACE" ] && return 0
+		sleep 1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+start()
+{
+	modprobe r8188eu 2>/dev/null || true
+
+	if ! wait_iface; then
+		log "$IFACE not found"
+		return 0
+	fi
+
+	ifconfig "$IFACE" up 2>/dev/null || true
+
+	if ! has_config; then
+		log "no wifi network config, driver ready"
+		return 0
+	fi
+
+	mkdir -p /var/run/wpa_supplicant
+
+	if [ -f "$WPAPID" ] && kill -0 "$(cat "$WPAPID")" 2>/dev/null; then
+		kill "$(cat "$WPAPID")" 2>/dev/null || true
+		sleep 1
+	fi
+
+	if ! /usr/sbin/wpa_supplicant -B -i "$IFACE" -c "$CONF" \
+		-P "$WPAPID" -D nl80211 2>/dev/null; then
+		if ! /usr/sbin/wpa_supplicant -B -i "$IFACE" -c "$CONF" \
+			-P "$WPAPID" -D wext 2>/dev/null; then
+			log "wpa_supplicant failed"
+			return 1
+		fi
+	fi
+
+	udhcpc -i "$IFACE" -b -p "$DHCPPID" >/dev/null 2>&1 || \
+		log "udhcpc failed"
+
+	log "started on $IFACE"
+}
+
+stop()
+{
+	/usr/sbin/wpa_cli -i "$IFACE" terminate >/dev/null 2>&1 || true
+	[ -f "$WPAPID" ] && kill "$(cat "$WPAPID")" 2>/dev/null || true
+	[ -f "$DHCPPID" ] && kill "$(cat "$DHCPPID")" 2>/dev/null || true
+	ifconfig "$IFACE" down 2>/dev/null || true
+	rm -f "$WPAPID" "$DHCPPID"
+}
+
+case "$1" in
+start)
+	start
+	;;
+stop)
+	stop
+	;;
+restart|reload)
+	stop
+	sleep 1
+	start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit 0

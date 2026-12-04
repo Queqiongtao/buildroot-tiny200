@@ -11,9 +11,12 @@
 #include "ui_icons.h"
 #include "ui_images.h"
 
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -282,12 +285,119 @@ static void wait_for_path(const char *path, int ms)
 }
 
 /* ------------------------------------------------------------------ */
+/* WiFi status                                                        */
+/* ------------------------------------------------------------------ */
+
+static void trim_line(char *s)
+{
+	size_t n = strlen(s);
+
+	while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r' ||
+			 s[n - 1] == ' ' || s[n - 1] == '\t'))
+		s[--n] = '\0';
+}
+
+static bool read_first_line(const char *path, char *buf, size_t len)
+{
+	FILE *f = fopen(path, "r");
+
+	if (!f)
+		return false;
+	if (!fgets(buf, len, f)) {
+		fclose(f);
+		return false;
+	}
+	fclose(f);
+	trim_line(buf);
+	return buf[0] != '\0';
+}
+
+static bool wifi_iface_present(void)
+{
+	return access("/sys/class/net/wlan0", F_OK) == 0;
+}
+
+static bool wifi_link_up(void)
+{
+	char buf[32];
+
+	if (read_first_line("/sys/class/net/wlan0/carrier", buf, sizeof(buf)))
+		return buf[0] == '1';
+	if (read_first_line("/sys/class/net/wlan0/operstate", buf, sizeof(buf)))
+		return strcmp(buf, "up") == 0;
+	return false;
+}
+
+static bool wifi_status_text(char *buf, size_t len)
+{
+	FILE *f;
+	char line[160];
+	char ssid[64] = "";
+	char signal[32] = "";
+	char ip[32] = "";
+	struct ifaddrs *ifa;
+	struct ifaddrs *p;
+
+	f = popen("/usr/sbin/iw dev wlan0 link 2>/dev/null", "r");
+	if (!f)
+		return false;
+
+	while (fgets(line, sizeof(line), f)) {
+		char *v = line;
+
+		while (*v == ' ' || *v == '\t')
+			v++;
+		if (!strncmp(v, "SSID:", 5)) {
+			v += 5;
+			while (*v == ' ' || *v == '\t')
+				v++;
+			snprintf(ssid, sizeof(ssid), "%s", v);
+			trim_line(ssid);
+		} else if ((v = strstr(v, "signal:")) != NULL) {
+			v += 7;
+			while (*v == ' ' || *v == '\t')
+				v++;
+			snprintf(signal, sizeof(signal), "%s", v);
+			trim_line(signal);
+		}
+	}
+	pclose(f);
+
+	if (!ssid[0])
+		return false;
+
+	if (getifaddrs(&ifa) == 0) {
+		for (p = ifa; p; p = p->ifa_next) {
+			struct sockaddr_in *sin;
+
+			if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET)
+				continue;
+			if (strcmp(p->ifa_name, "wlan0"))
+				continue;
+			sin = (struct sockaddr_in *)p->ifa_addr;
+			inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
+			break;
+		}
+		freeifaddrs(ifa);
+	}
+
+	if (ip[0])
+		snprintf(buf, len, "%s · %s", ssid,
+			 signal[0] ? signal : ip);
+	else
+		snprintf(buf, len, "%s · 等待 IP", ssid);
+
+	return true;
+}
+
+/* ------------------------------------------------------------------ */
 /* Status bar                                                         */
 /* ------------------------------------------------------------------ */
 
 typedef struct {
 	lv_obj_t *time_label;
 	lv_obj_t *sd_icon;
+	lv_obj_t *wifi_icon;
 	lv_timer_t *timer;
 } status_ctx_t;
 
@@ -319,6 +429,9 @@ static void status_timer_cb(lv_timer_t *timer)
 	mounted = statvfs(SD_PATH, &st) == 0;
 	lv_obj_set_style_text_color(ctx->sd_icon,
 				    mounted ? theme_accent() : theme_text2(), 0);
+	lv_obj_set_style_text_color(ctx->wifi_icon,
+				    wifi_link_up() ? theme_accent() :
+						     theme_text2(), 0);
 }
 
 static void status_delete_cb(lv_event_t *e)
@@ -368,7 +481,7 @@ static void ui_statusbar(lv_obj_t *scr)
 	lv_obj_remove_flag(right, LV_OBJ_FLAG_SCROLLABLE);
 
 	ctx->sd_icon = status_icon(right, UI_ICON_SD, theme_text2());
-	status_icon(right, UI_ICON_WIFI, theme_text2());
+	ctx->wifi_icon = status_icon(right, UI_ICON_WIFI, theme_text2());
 	status_icon(right, UI_ICON_USB, theme_text2());
 	status_icon(right, UI_ICON_BATTERY, theme_text2());
 
@@ -820,6 +933,43 @@ static lv_obj_t *ui_std_screen(const char *title, lv_obj_t **content_out)
 /* Settings                                                           */
 /* ------------------------------------------------------------------ */
 
+typedef struct {
+	lv_obj_t *value;
+	lv_timer_t *timer;
+} settings_wifi_ctx_t;
+
+static void settings_wifi_update(lv_timer_t *timer)
+{
+	settings_wifi_ctx_t *ctx = lv_timer_get_user_data(timer);
+	char buf[96];
+
+	if (!ctx || !ctx->value)
+		return;
+
+	if (!wifi_iface_present()) {
+		lv_label_set_text(ctx->value, "未检测到");
+		lv_obj_set_style_text_color(ctx->value, theme_text3(), 0);
+	} else if (!wifi_link_up()) {
+		lv_label_set_text(ctx->value, "未连接");
+		lv_obj_set_style_text_color(ctx->value, theme_text2(), 0);
+	} else if (wifi_status_text(buf, sizeof(buf))) {
+		lv_label_set_text(ctx->value, buf);
+		lv_obj_set_style_text_color(ctx->value, theme_accent(), 0);
+	} else {
+		lv_label_set_text(ctx->value, "等待 IP");
+		lv_obj_set_style_text_color(ctx->value, theme_text2(), 0);
+	}
+}
+
+static void settings_wifi_delete_cb(lv_event_t *e)
+{
+	settings_wifi_ctx_t *ctx = lv_event_get_user_data(e);
+
+	if (ctx->timer)
+		lv_timer_delete(ctx->timer);
+	free(ctx);
+}
+
 static lv_obj_t *settings_create(void)
 {
 	lv_obj_t *content;
@@ -833,6 +983,7 @@ static lv_obj_t *settings_create(void)
 	lv_obj_t *title;
 	lv_obj_t *row;
 	lv_obj_t *device;
+	settings_wifi_ctx_t *wifi_ctx;
 	ui_row_t r;
 	int y;
 
@@ -877,7 +1028,20 @@ static lv_obj_t *settings_create(void)
 	ui_section(content, y, "网络与连接");
 	group = ui_glass_card(content, 24, y + 24, 976, 112, CARD_RADIUS);
 	r = ui_row(group, 0, 56, UI_ICON_WIFI, color_hex(0x4A9EFF),
-		   "WiFi", "未接入", false);
+		   "WiFi", "未连接", false);
+	wifi_ctx = calloc(1, sizeof(*wifi_ctx));
+	if (wifi_ctx) {
+		wifi_ctx->value = r.value;
+		wifi_ctx->timer = lv_timer_create(settings_wifi_update, 3000,
+						  wifi_ctx);
+		if (wifi_ctx->timer) {
+			lv_obj_add_event_cb(scr, settings_wifi_delete_cb,
+					    LV_EVENT_DELETE, wifi_ctx);
+			settings_wifi_update(wifi_ctx->timer);
+		} else {
+			free(wifi_ctx);
+		}
+	}
 	ui_separator(group, 55, 60, 900);
 	r = ui_row(group, 56, 56, UI_ICON_USB, color_hex(0x00C48C),
 		   "USB", "外部供电", false);
