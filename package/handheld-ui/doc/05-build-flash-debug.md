@@ -130,7 +130,8 @@ wifi-status
 
 - 检查 USB Host 模式是否生效
 - 检查板子 USB VBUS 供电
-- 检查 DTB 的 `usb_otg` 是否为 `dr_mode = "host"`
+- 检查 DTB 的 `usb_otg` 是否为 `dr_mode = "otg"`，且 `usbphy` 是否包含
+  `usb0_id_det-gpios = <&pio 4 2 GPIO_ACTIVE_HIGH>`（PE2）
 
 如果 `wlan0` 不存在：
 

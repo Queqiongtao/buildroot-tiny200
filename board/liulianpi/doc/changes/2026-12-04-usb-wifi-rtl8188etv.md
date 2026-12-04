@@ -33,19 +33,29 @@
 
 ## USB Host
 
-F1C100s 只有一个 USB0，之前设备树为：
+F1C100s 只有一个 USB0。USB0 的 OTG ID 是 PE2，板子上 PE2 同时接
+Type-C CC 节点：`R20 51K` 上拉到 3.3V，`R21 0R` 短接 CC1/CC2。
+插上 sink（OTG 转接头、U 盘、WiFi 网卡）后 CC 被拉低，PE2=0；
+没插设备时 PE2=1。
+
+设备树必须让 PHY 驱动真正读 PE2，因此使用：
 
 ```dts
-dr_mode = "peripheral";
+&usb_otg {
+	dr_mode = "otg";
+	status = "okay";
+};
+
+&usbphy {
+	usb0_id_det-gpios = <&pio 4 2 GPIO_ACTIVE_HIGH>; /* PE2 */
+	status = "okay";
+};
 ```
 
-改为：
-
-```dts
-dr_mode = "host";
-```
-
-保留内核现有 `CONFIG_USB_MUSB_DUAL_ROLE=y`，host 角色由 DTS 选择。
+这样 PE2 低时切 Host，PE2 高时切 Device。不能写成
+`dr_mode = "host"`：那会绕过 PE2，只靠 PHY 的 force 位，U 盘和
+WiFi 网卡都不会枚举。保留内核现有
+`CONFIG_USB_MUSB_DUAL_ROLE=y`，OTG 模式依赖它。
 
 ## 内核
 

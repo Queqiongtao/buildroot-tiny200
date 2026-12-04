@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# usb-host-check - report F1C100s USB0 role and PHY state.
+#
+# PE2 is the USB0 OTG ID pin on this board. The board wires PE2 to the
+# Type-C CC node:
+#   - R20 51K pulls CC1/CC2 (and PE2) up to 3.3V.
+#   - R21 0R shorts CC1 and CC2.
+#   - A sink (OTG adapter, USB stick, WiFi dongle) pulls CC low via Rd.
+#
+# Therefore:
+#   PE2 = 0 -> sink attached -> host role
+#   PE2 = 1 -> no sink       -> device/idle role
+#
+# This script only reads registers and sysfs; it does not change anything.
+
+ISCR=$(devmem 0x1c13400 32) || exit 1
+PEDAT=$(devmem 0x1c208a0 32) || exit 1
+MODE=$(cat /sys/devices/platform/soc/1c13000.usb/musb-hdrc.1.auto/mode 2>/dev/null)
+
+PE2=$(( (PEDAT >> 2) & 1 ))
+FORCE_ID=$(( (ISCR >> 14) & 3 ))
+FORCE_VBUS=$(( (ISCR >> 12) & 3 ))
+ID_STATUS=$(( (ISCR >> 24) & 1 ))
+VBUS_STATUS=$(( (ISCR >> 25) & 1 ))
+DPDM_PULLUP=$(( (ISCR >> 16) & 1 ))
+ID_PULLUP=$(( (ISCR >> 17) & 1 ))
+
+if [ "$PE2" -eq 0 ]; then
+	PE2_ROLE=host
+else
+	PE2_ROLE=device
+fi
+
+case "$MODE" in
+	a_host|a_wait_bcon|a_wait_vrise|a_wait_vfall|a_suspend|a_resume|a_vbus_err|b_host)
+		MUSB_ROLE=host
+		;;
+	b_idle|b_srp_init|b_srp_fail|b_peripheral|b_wait_acon|a_peripheral)
+		MUSB_ROLE=device
+		;;
+	*)
+		MUSB_ROLE=unknown
+		;;
+esac
+
+echo "PE2=$PE2 ($PE2_ROLE)"
+echo "force_id=$FORCE_ID id_status=$ID_STATUS force_vbus=$FORCE_VBUS vbus_status=$VBUS_STATUS"
+echo "dpdm_pullup=$DPDM_PULLUP id_pullup=$ID_PULLUP"
+echo "musb_mode=${MODE:-unknown} ($MUSB_ROLE)"
