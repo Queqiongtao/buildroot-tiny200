@@ -61,6 +61,14 @@
 - 资源生成脚本位置变化时，需要同步更新 `doc/04-assets-and-fonts.md` 和
   `doc/07-adding-a-page.md`
 
+## 调试日志
+
+- sysmon/LVGL user 调试日志默认关闭
+- 设置 → 系统 → 调试日志可打开总开关和 LVGL 分类
+- `WARN`/`ERROR` 仍然输出，不受调试总开关控制
+- 该开关不控制内核 `printk`、USB/DRM 驱动日志、WiFi 服务日志和
+  supervisor 退出日志
+
 ## 硬件相关
 
 - GT911 触摸依赖 `/dev/input/event0`；打开失败时 UI 能显示但无法点击
@@ -77,4 +85,5 @@
 - [05 构建、烧录与调试](05-build-flash-debug.md)
 - [06 配置与存储](06-config-and-storage.md)
 - [USB WiFi RTL8188ETV 变更记录](../../../board/liulianpi/doc/changes/2026-12-04-usb-wifi-rtl8188etv.md)
+- [调试日志总开关变更记录](../../../board/liulianpi/doc/changes/2026-12-04-debug-log-switch.md)
 - [构建、校验与烧录](../../../board/liulianpi/doc/build/build-and-verify.md)

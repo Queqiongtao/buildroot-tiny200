@@ -151,6 +151,7 @@ LVGL 主循环每 5ms 调用一次 `lv_timer_handler()`。主要定时器：
 | `clock_ctx_t.timer` | 1s | 时钟页 HH:MM:SS |
 | `time_save_cb` | 60s | 写 `/root/.hwclock` |
 | `theme_reload_timer` | 80ms | 主题切换后重载设置页 |
+| LVGL sysmon | 1s | 调试日志开启时输出 FPS/CPU |
 
 页面被删除时，对应的 `*_delete_cb()` 负责删除定时器并释放 `ctx`。
 

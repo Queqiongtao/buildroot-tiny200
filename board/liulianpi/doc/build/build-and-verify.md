@@ -243,6 +243,8 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 - 在图标区左右滑动可切换第 1/2 页，顶部小组件固定不动；
   页码点跟随当前页变化；底部无 Dock 图标
 - 状态栏显示时间与 SD/WiFi/USB/电池图标；SD 挂载时高亮
+- 默认启动串口不再每秒输出 `sysmon:`；设置 → 系统 → 调试日志可打开
+  “调试日志总开关”和“LVGL 调试日志”
 - 点击图标或 24px 标签进入应用，返回按钮回桌面
 - 设置页为玻璃分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
 - 设置页没有“退出界面”入口；停止 UI 使用串口 `/etc/init.d/S99ui stop`
@@ -254,7 +256,7 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
   `ui-supervisor: handheld-ui exited rc=...`
 - 串口没有 `[Error] drmSetMaster failed` 或
   `[Error] drmModeAtomicCommit failed`
-- 串口每秒输出 sysmon 性能行：
+- 打开调试日志后，串口每秒输出 sysmon 性能行：
 
   ```text
   sysmon: 32 FPS (refr_cnt: ... | redraw_cnt: ...), refr 31ms (render 24ms | flush 7ms), CPU ...%

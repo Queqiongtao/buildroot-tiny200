@@ -72,6 +72,7 @@ Mermaid 源文件在 `diagrams/`：
 - [包入口说明](../README.md)
 - [HyperOS 4 风格变更记录](../../../board/liulianpi/doc/changes/2026-12-03-handheld-ui-hyperos4.md)
 - [USB WiFi RTL8188ETV 变更记录](../../../board/liulianpi/doc/changes/2026-12-04-usb-wifi-rtl8188etv.md)
+- [调试日志总开关变更记录](../../../board/liulianpi/doc/changes/2026-12-04-debug-log-switch.md)
 - [构建、校验与烧录](../../../board/liulianpi/doc/build/build-and-verify.md)
 - [GT911 触摸接入](../../../board/liulianpi/doc/changes/2026-12-02-gt911-touch.md)
 - [文档总索引](../../../board/liulianpi/doc/README.md)

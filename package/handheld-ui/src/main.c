@@ -68,7 +68,21 @@ struct app {
 
 static int dark_theme = 1;
 static int volume = 40;
+static bool debug_log_master;
+static bool debug_log_lvgl = true;
 static volatile sig_atomic_t quit;
+
+typedef struct {
+	const char *key;
+	const char *label;
+	const char *caption;
+	bool *enabled;
+} debug_log_cat_t;
+
+static debug_log_cat_t debug_log_cats[] = {
+	{ "lvgl", "LVGL 调试日志", "FPS / CPU / render / flush",
+	  &debug_log_lvgl },
+};
 
 static lv_obj_t *home_screen;
 static lv_obj_t *nav_stack[4];
@@ -172,6 +186,10 @@ static void config_load(void)
 			dark_theme = v ? 1 : 0;
 		else if (sscanf(line, "volume=%d", &v) == 1)
 			volume = v;
+		else if (sscanf(line, "log_master=%d", &v) == 1)
+			debug_log_master = v ? 1 : 0;
+		else if (sscanf(line, "log_lvgl=%d", &v) == 1)
+			debug_log_lvgl = v ? 1 : 0;
 	}
 	fclose(f);
 }
@@ -182,9 +200,37 @@ static void config_save(void)
 
 	if (!f)
 		return;
-	fprintf(f, "theme=%d\nvolume=%d\n", dark_theme, volume);
+	fprintf(f, "theme=%d\nvolume=%d\nlog_master=%d\nlog_lvgl=%d\n",
+		dark_theme, volume, debug_log_master ? 1 : 0,
+		debug_log_lvgl ? 1 : 0);
 	fclose(f);
 }
+
+static void debug_log_apply(void)
+{
+#if LV_USE_SYSMON && LV_USE_PERF_MONITOR
+	lv_display_t *disp = lv_display_get_default();
+
+	if (!disp)
+		return;
+	if (debug_log_master && debug_log_lvgl)
+		lv_sysmon_performance_resume(disp);
+	else
+		lv_sysmon_performance_pause(disp);
+#endif
+}
+
+#if LV_USE_LOG
+static void handheld_lv_log_cb(lv_log_level_t level, const char *buf)
+{
+	if (level == LV_LOG_LEVEL_USER &&
+	    !(debug_log_master && debug_log_lvgl))
+		return;
+
+	fputs(buf, stdout);
+	fflush(stdout);
+}
+#endif
 
 static void time_load(void)
 {
@@ -498,6 +544,7 @@ static void back_click_cb(lv_event_t *e);
 static lv_obj_t *home_create(void);
 static lv_obj_t *settings_create(void);
 static lv_obj_t *about_create(void);
+static lv_obj_t *logs_create(void);
 
 static lv_obj_t *ui_bg_image(lv_obj_t *parent, const lv_image_dsc_t *src)
 {
@@ -861,6 +908,12 @@ static void settings_click_cb(lv_event_t *e)
 	app_open(settings_create());
 }
 
+static void debug_log_click_cb(lv_event_t *e)
+{
+	(void)e;
+	app_open(logs_create());
+}
+
 /* ------------------------------------------------------------------ */
 /* Standard screen                                                    */
 /* ------------------------------------------------------------------ */
@@ -925,6 +978,133 @@ static lv_obj_t *ui_std_screen(const char *title, lv_obj_t **content_out)
 
 	if (content_out)
 		*content_out = content;
+
+	return scr;
+}
+
+/* ------------------------------------------------------------------ */
+/* Debug logs                                                         */
+/* ------------------------------------------------------------------ */
+
+static void debug_log_master_cb(lv_event_t *e)
+{
+	lv_obj_t *sw = lv_event_get_target(e);
+
+	debug_log_master = lv_obj_has_state(sw, LV_STATE_CHECKED);
+	config_save();
+	debug_log_apply();
+}
+
+static void debug_log_cat_cb(lv_event_t *e)
+{
+	debug_log_cat_t *cat = lv_event_get_user_data(e);
+	lv_obj_t *sw = lv_event_get_target(e);
+
+	*cat->enabled = lv_obj_has_state(sw, LV_STATE_CHECKED);
+	config_save();
+	debug_log_apply();
+}
+
+static lv_obj_t *logs_create(void)
+{
+	lv_obj_t *content;
+	lv_obj_t *scr = ui_std_screen("调试日志", &content);
+	lv_obj_t *card;
+	lv_obj_t *icon;
+	lv_obj_t *label;
+	lv_obj_t *sw;
+	lv_obj_t *group;
+	lv_obj_t *row;
+	unsigned int i;
+	int count = (int)(sizeof(debug_log_cats) / sizeof(debug_log_cats[0]));
+	int y;
+
+	card = ui_glass_card(content, 24, 8, 976, 96, CARD_RADIUS);
+	ui_icon_tile(card, UI_ICON_TERMINAL, color_hex(0x8E93A3), 32);
+	icon = lv_obj_get_child(card, -1);
+	lv_obj_align(icon, LV_ALIGN_LEFT_MID, 16, 0);
+
+	label = lv_label_create(card);
+	lv_obj_set_pos(label, 64, 14);
+	lv_obj_set_style_text_font(label, FONT_TITLE, 0);
+	lv_obj_set_style_text_color(label, theme_text(), 0);
+	lv_label_set_text(label, "调试日志总开关");
+
+	label = lv_label_create(card);
+	lv_obj_set_pos(label, 64, 48);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
+	lv_obj_set_style_text_color(label, theme_text2(), 0);
+	lv_label_set_text(label, "关闭后所有调试分类静默");
+
+	sw = lv_switch_create(card);
+	lv_obj_set_size(sw, 52, 30);
+	lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -16, 0);
+	lv_obj_set_style_bg_color(sw, theme_glass_bottom(), LV_PART_MAIN);
+	lv_obj_set_style_bg_color(sw, theme_accent(),
+				  LV_PART_INDICATOR | LV_STATE_CHECKED);
+	if (debug_log_master)
+		lv_obj_add_state(sw, LV_STATE_CHECKED);
+	lv_obj_add_event_cb(sw, debug_log_master_cb, LV_EVENT_VALUE_CHANGED,
+			    NULL);
+
+	y = 120;
+	ui_section(content, y, "调试分类");
+	group = ui_glass_card(content, 24, y + 24, 976, count * 56,
+			      CARD_RADIUS);
+
+	for (i = 0; i < (unsigned int)count; i++) {
+		debug_log_cat_t *cat = &debug_log_cats[i];
+
+		row = lv_obj_create(group);
+		lv_obj_set_pos(row, 0, i * 56);
+		lv_obj_set_size(row, 976, 56);
+		lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+		lv_obj_set_style_border_width(row, 0, 0);
+		lv_obj_set_style_pad_all(row, 0, 0);
+		lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+
+		ui_icon_tile(row, UI_ICON_TERMINAL, color_hex(0x4A9EFF), 32);
+		icon = lv_obj_get_child(row, -1);
+		lv_obj_align(icon, LV_ALIGN_LEFT_MID, 16, 0);
+
+		label = lv_label_create(row);
+		lv_obj_set_pos(label, 60, 10);
+		lv_obj_set_style_text_font(label, FONT_ZH, 0);
+		lv_obj_set_style_text_color(label, theme_text(), 0);
+		lv_label_set_text(label, cat->label);
+
+		label = lv_label_create(row);
+		lv_obj_set_pos(label, 60, 32);
+		lv_obj_set_style_text_font(label, FONT_SMALL, 0);
+		lv_obj_set_style_text_color(label, theme_text2(), 0);
+		lv_label_set_text(label, cat->caption);
+
+		sw = lv_switch_create(row);
+		lv_obj_set_size(sw, 52, 30);
+		lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -16, 0);
+		lv_obj_set_style_bg_color(sw, theme_glass_bottom(), LV_PART_MAIN);
+		lv_obj_set_style_bg_color(sw, theme_accent(),
+					  LV_PART_INDICATOR | LV_STATE_CHECKED);
+		if (*cat->enabled)
+			lv_obj_add_state(sw, LV_STATE_CHECKED);
+		lv_obj_add_event_cb(sw, debug_log_cat_cb,
+				    LV_EVENT_VALUE_CHANGED, cat);
+
+		if (i + 1 < (unsigned int)count)
+			ui_separator(group, (i + 1) * 56 - 1, 60, 900);
+	}
+
+	label = lv_label_create(content);
+	lv_obj_set_pos(label, 40, y + 24 + count * 56 + 16);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
+	lv_obj_set_style_text_color(label, theme_text3(), 0);
+	lv_label_set_text(label, "后续调试分类会加入此页。");
+
+	label = lv_label_create(content);
+	lv_obj_set_pos(label, 40, y + 24 + count * 56 + 38);
+	lv_obj_set_style_text_font(label, FONT_SMALL, 0);
+	lv_obj_set_style_text_color(label, theme_text3(), 0);
+	lv_label_set_text(label, "不控制系统内核 printk 日志。");
 
 	return scr;
 }
@@ -1111,13 +1291,17 @@ static lv_obj_t *settings_create(void)
 	/* system */
 	y = 548;
 	ui_section(content, y, "系统");
-	group = ui_glass_card(content, 24, y + 24, 976, 112, CARD_RADIUS);
+	group = ui_glass_card(content, 24, y + 24, 976, 168, CARD_RADIUS);
 	r = ui_row(group, 0, 56, UI_ICON_INFO, color_hex(0x4CD6E8),
 		   "关于本机", NULL, true);
 	lv_obj_add_event_cb(r.row, about_click_cb, LV_EVENT_CLICKED, NULL);
 	ui_separator(group, 55, 60, 900);
 	r = ui_row(group, 56, 56, UI_ICON_MEMORY, color_hex(0x8E93A3),
 		   "系统版本", "LVGL 9.6.0", false);
+	ui_separator(group, 111, 60, 900);
+	r = ui_row(group, 112, 56, UI_ICON_TERMINAL, color_hex(0x00C48C),
+		   "调试日志", NULL, true);
+	lv_obj_add_event_cb(r.row, debug_log_click_cb, LV_EVENT_CLICKED, NULL);
 
 	return scr;
 }
@@ -2154,6 +2338,9 @@ int main(void)
 
 	lv_init();
 	lv_tick_set_cb(tick_get_cb);
+#if LV_USE_LOG
+	lv_log_register_print_cb(handheld_lv_log_cb);
+#endif
 
 	disp = lv_linux_drm_create();
 	if (disp) {
@@ -2189,6 +2376,7 @@ int main(void)
 	if (!lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0"))
 		fprintf(stderr, "handheld-ui: cannot open /dev/input/event0\n");
 
+	debug_log_apply();
 	set_volume(volume);
 	lv_timer_create(time_save_cb, 60000, NULL);
 

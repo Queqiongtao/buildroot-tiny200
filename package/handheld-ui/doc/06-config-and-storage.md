@@ -19,6 +19,8 @@
 ```text
 theme=1
 volume=40
+log_master=0
+log_lvgl=1
 ```
 
 字段：
@@ -27,6 +29,8 @@ volume=40
 | --- | --- | --- |
 | `theme` | `0` / `1` | `0` 浅色，`1` 深色 |
 | `volume` | `0..63` | 耳机音量 |
+| `log_master` | `0` / `1` | 调试日志总开关，默认 `0` |
+| `log_lvgl` | `0` / `1` | LVGL 调试日志分类，默认 `1` |
 
 ### 加载
 
@@ -50,6 +54,7 @@ fprintf(f, "theme=%d\nvolume=%d\n", dark_theme, volume);
 
 - 深色模式 switch 切换
 - 音量滑杆变化
+- 调试日志总开关/分类开关变化
 
 ### 重置
 
@@ -165,6 +170,37 @@ UI：
 /etc/init.d/S98wifi stop
 /etc/init.d/S98wifi restart
 ```
+
+## 调试日志
+
+入口：
+
+```text
+设置 → 系统 → 调试日志
+```
+
+语义：
+
+- `log_master=0`：所有调试分类静默
+- `log_master=1` 且 `log_lvgl=1`：LVGL sysmon 和 user 级调试日志输出
+- `log_master=1` 且 `log_lvgl=0`：只停 LVGL 调试日志
+- 分类开关状态在总开关关闭时仍会保存
+- `WARN` / `ERROR` 始终输出，避免完全看不到异常
+
+实现：
+
+- `debug_log_cats[]` 表驱动分类
+- `lv_sysmon_performance_pause()` / `resume()` 控制 sysmon
+- `lv_log_register_print_cb()` 过滤 `LV_LOG_LEVEL_USER`
+
+不控制：
+
+- 内核 `printk`
+- USB/DRM/驱动日志
+- WiFi 服务日志
+- supervisor 退出日志
+
+后续新增调试分类时，在 `debug_log_cats[]` 增加一项即可，页面会自动生成开关。
 
 ## 音量
 

@@ -75,6 +75,8 @@ stateDiagram-v2
     Home --> Video: 视频
 
     Settings --> About: 关于本机
+    Settings --> Logs: 调试日志
+    Logs --> Settings: 返回
     About --> Settings: 返回
     Settings --> Home: 返回
     Files --> Home: 返回
@@ -112,6 +114,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | 首页 | `home_create()` | 完成 | 时钟/设备组件、分页图标 |
 | 设置 | `settings_create()` | 完成 | 设备卡片、网络、显示、声音、系统 |
+| 调试日志 | `logs_create()` | 完成 | 总开关 + LVGL 调试日志分类 |
 | 文件 | `files_create()` | 完成 | SD 卡容量、文件夹优先列表 |
 | 时钟 | `clock_create()` | 完成 | 大时间、日期、世界时钟/闹钟卡片 |
 | 计算器 | `calc_create()` | 完成 | 4×4 按键、错误显示 |
@@ -133,6 +136,33 @@ stateDiagram-v2
 - 手势条 `(462, 590, 100, 4)`
 
 因此所有应用页共享相同的头部、状态栏和返回行为。
+
+## 调试日志页
+
+入口：
+
+```text
+设置 → 系统 → 调试日志
+```
+
+页面：
+
+- 总开关：`debug_log_master`
+- 分类表：`debug_log_cats[]`
+- 当前只有 `LVGL 调试日志`
+  - caption：`FPS / CPU / render / flush`
+- 分类开关状态保存在 `/root/.handheld-ui.conf` 的 `log_lvgl`
+- 总开关状态保存在 `log_master`
+- 总开关关闭时，分类开关仍可操作，但不产生日志
+- `WARN`/`ERROR` 不受调试总开关影响
+
+运行时：
+
+- `debug_log_master && debug_log_lvgl` 为真时
+  `lv_sysmon_performance_resume()`
+- 否则 `lv_sysmon_performance_pause()`
+- `lv_log_register_print_cb()` 过滤 `LV_LOG_LEVEL_USER`
+- 后续新增分类只需往 `debug_log_cats[]` 加一项，页面自动生成开关
 
 ## 设置页主题切换
 

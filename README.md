@@ -179,7 +179,8 @@ wifi-connect "SSID" "password"
 wifi-status
 ```
 
-电池、背光亮度仍为 UI 占位，硬件接入后再补。详见
+电池、背光亮度仍为 UI 占位，硬件接入后再补。串口 sysmon 调试日志默认关闭，
+可在 **设置 → 系统 → 调试日志** 中打开总开关和 LVGL 调试日志。详见
 [handheld-ui 应用技术文档](package/handheld-ui/doc/README.md)、
 [USB WiFi 变更记录](board/liulianpi/doc/changes/2026-12-04-usb-wifi-rtl8188etv.md) 和
 [HyperOS 4 风格 UI 变更记录](board/liulianpi/doc/changes/2026-12-03-handheld-ui-hyperos4.md)。
