@@ -38,11 +38,11 @@ Type-C CC 节点：`R20 51K` 上拉到 3.3V，`R21 0R` 短接 CC1/CC2。
 插上 sink（OTG 转接头、U 盘、WiFi 网卡）后 CC 被拉低，PE2=0；
 没插设备时 PE2=1。
 
-设备树必须让 PHY 驱动真正读 PE2，因此使用：
+设备树使用：
 
 ```dts
 &usb_otg {
-	dr_mode = "otg";
+	dr_mode = "host";
 	status = "okay";
 };
 
@@ -52,10 +52,15 @@ Type-C CC 节点：`R20 51K` 上拉到 3.3V，`R21 0R` 短接 CC1/CC2。
 };
 ```
 
-这样 PE2 低时切 Host，PE2 高时切 Device。不能写成
-`dr_mode = "host"`：那会绕过 PE2，只靠 PHY 的 force 位，U 盘和
-WiFi 网卡都不会枚举。保留内核现有
-`CONFIG_USB_MUSB_DUAL_ROLE=y`，OTG 模式依赖它。
+`dr_mode = "host"` 让 MUSB 的 `port_mode = MUSB_HOST`，根 hub 上电时
+`musb_has_gadget()` 返回 true，`musb_start()` 才会执行，控制器进入
+`a_wait_bcon`。`usb0_id_det-gpios` 仍然保留，用来把 PE2 配成
+`gpio_in`，让 PHY 看到正确的 ID 电平。
+
+不要用 `dr_mode = "otg"`：在没有 gadget driver 的情况下，
+`musb_has_gadget()` 返回 false，`musb_start()` 不会被调用，MUSB 会
+停在 `b_idle`，即使 extcon 已经是 Host 也不会枚举。保留内核现有
+`CONFIG_USB_MUSB_DUAL_ROLE=y`。
 
 ## 内核
 

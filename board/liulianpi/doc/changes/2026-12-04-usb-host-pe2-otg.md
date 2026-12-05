@@ -8,6 +8,11 @@
   - `board/liulianpi/doc/changes/2026-12-04-usb-wifi-rtl8188etv.md`
   - `package/handheld-ui/doc/05-build-flash-debug.md`
 
+> 2026-12-05 修正：OTG 模式在没有 gadget driver 时 `musb_start()`
+> 不会执行，MUSB 会停在 `b_idle`。最终配置改为
+> `dr_mode = "host"` 并保留 PE2，详见
+> `2026-12-05-usb-host-musb-start.md`。
+
 ## 现象
 
 - 插入 U 盘或 RTL8188ETV 后，`lsusb` 只有 `Bus 001 Device 001: ID 1d6b:0002`

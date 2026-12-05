@@ -130,8 +130,10 @@ wifi-status
 
 - 检查 USB Host 模式是否生效
 - 检查板子 USB VBUS 供电
-- 检查 DTB 的 `usb_otg` 是否为 `dr_mode = "otg"`，且 `usbphy` 是否包含
+- 检查 DTB 的 `usb_otg` 是否为 `dr_mode = "host"`，且 `usbphy` 是否包含
   `usb0_id_det-gpios = <&pio 4 2 GPIO_ACTIVE_HIGH>`（PE2）
+- 检查 `dmesg` 是否出现 `Couldn't request ID GPIO`；如果只是 pinctrl
+  初始化前的 defer、之后 PHY 已绑定，可以忽略
 
 如果 `wlan0` 不存在：
 

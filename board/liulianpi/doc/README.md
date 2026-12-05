@@ -37,6 +37,7 @@
 - [变更记录 2026-12-03:HyperOS 4 柔光玻璃风格 UI](changes/2026-12-03-handheld-ui-hyperos4.md)
 - [变更记录 2026-12-04:USB WiFi RTL8188ETV 支持](changes/2026-12-04-usb-wifi-rtl8188etv.md)
 - [变更记录 2026-12-04:USB Host PE2/OTG 修复](changes/2026-12-04-usb-host-pe2-otg.md)
+- [变更记录 2026-12-05:USB Host 控制器启动修复](changes/2026-12-05-usb-host-musb-start.md)
 - [变更记录 2026-12-04:调试日志总开关](changes/2026-12-04-debug-log-switch.md)
 
 ## 维护约定
