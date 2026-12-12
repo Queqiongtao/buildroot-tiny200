@@ -8,15 +8,16 @@
 #   - R21 0R shorts CC1 and CC2.
 #   - A sink (OTG adapter, USB stick, WiFi dongle) pulls CC low via Rd.
 #
-# Therefore:
-#   PE2 = 0 -> sink attached -> host role
-#   PE2 = 1 -> no sink       -> device/idle role
+# PE2 indicates the cable role request. Fixed dr_mode="host" overrides it.
 #
 # This script only reads registers and sysfs; it does not change anything.
 
 ISCR=$(devmem 0x1c13400 32) || exit 1
 PEDAT=$(devmem 0x1c208a0 32) || exit 1
+POWER=$(devmem 0x1c13040 8) || exit 1
+DEVCTL=$(devmem 0x1c13041 8) || exit 1
 MODE=$(cat /sys/devices/platform/soc/1c13000.usb/musb-hdrc.1.auto/mode 2>/dev/null)
+DR_MODE=$(cat /proc/device-tree/soc/usb@1c13000/dr_mode 2>/dev/null | tr -d '\000')
 
 PE2=$(( (PEDAT >> 2) & 1 ))
 FORCE_ID=$(( (ISCR >> 14) & 3 ))
@@ -25,6 +26,10 @@ ID_STATUS=$(( (ISCR >> 24) & 1 ))
 VBUS_STATUS=$(( (ISCR >> 25) & 1 ))
 DPDM_PULLUP=$(( (ISCR >> 16) & 1 ))
 ID_PULLUP=$(( (ISCR >> 17) & 1 ))
+BDEVICE=$(( (DEVCTL >> 7) & 1 ))
+HM=$(( (DEVCTL >> 2) & 1 ))
+SESSION=$(( DEVCTL & 1 ))
+SOFTCONN=$(( (POWER >> 6) & 1 ))
 
 if [ "$PE2" -eq 0 ]; then
 	PE2_ROLE=host
@@ -44,7 +49,28 @@ case "$MODE" in
 		;;
 esac
 
-echo "PE2=$PE2 ($PE2_ROLE)"
+echo "version=usb-host-handoff-1 dr_mode=${DR_MODE:-unknown}"
+echo "PE2=$PE2 (cable_request=$PE2_ROLE)"
 echo "force_id=$FORCE_ID id_status=$ID_STATUS force_vbus=$FORCE_VBUS vbus_status=$VBUS_STATUS"
+echo "vbus_status is logical and may be forced; it is not a voltage measurement"
 echo "dpdm_pullup=$DPDM_PULLUP id_pullup=$ID_PULLUP"
-echo "musb_mode=${MODE:-unknown} ($MUSB_ROLE)"
+echo "musb_mode=${MODE:-unknown} (software_role=$MUSB_ROLE)"
+echo "POWER=$POWER softconn=$SOFTCONN"
+echo "DEVCTL=$DEVCTL bdevice=$BDEVICE hm=$HM session=$SESSION"
+
+CHECK=role-not-checked
+if [ "$DR_MODE" = host ]; then
+	if [ "$BDEVICE" -eq 1 ]; then
+		CHECK=role-mismatch
+	elif [ "$SESSION" -eq 0 ]; then
+		CHECK=session-inactive
+	elif [ "$HM" -eq 1 ]; then
+		CHECK=host-active
+	else
+		CHECK=host-waiting
+	fi
+	if [ "$SOFTCONN" -eq 1 ]; then
+		echo "note=SOFTCONN is set while dr_mode requests host"
+	fi
+fi
+echo "check=$CHECK"

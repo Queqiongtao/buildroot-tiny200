@@ -1,0 +1,142 @@
+From: Buildroot <buildroot@localhost>
+Subject: [PATCH] usb: suniv: trace controller and PHY handoff readbacks
+
+Trace the initial controller and PHY state, forced ID/VBUS updates,
+and the first four POWER/DEVCTL writes on F1C100s. This separates
+the software OTG state from actual register state without changing
+role selection or restarting sessions. Do not read interrupt status.
+
+---
+diff --git a/drivers/usb/musb/sunxi.c b/drivers/usb/musb/sunxi.c
+--- a/drivers/usb/musb/sunxi.c
++++ b/drivers/usb/musb/sunxi.c
+@@ -66,6 +66,7 @@
+ #define SUNXI_MUSB_FL_HAS_RESET			6
+ #define SUNXI_MUSB_FL_NO_CONFIGDATA		7
+ #define SUNXI_MUSB_FL_PHY_MODE_PEND		8
++#define SUNXI_MUSB_FL_HANDOFF_TRACE		9
+ 
+ /* Our read/write methods need access and do not get passed in a musb ref :| */
+ static struct musb *sunxi_musb;
+@@ -84,7 +85,24 @@
+ 	struct work_struct	work;
+ 	struct extcon_dev	*extcon;
+ 	struct notifier_block	host_nb;
++	u8			power_trace_count;
++	u8			devctl_trace_count;
+ };
++
++/* Only read status/control registers; never consume interrupt status here. */
++static void sunxi_musb_handoff_trace(struct musb *musb, const char *stage)
++{
++	struct sunxi_glue *glue = dev_get_drvdata(musb->controller->parent);
++
++	if (!test_bit(SUNXI_MUSB_FL_HANDOFF_TRACE, &glue->flags))
++		return;
++
++	dev_info(glue->dev,
++		 "USB handoff: %s POWER=%02x DEVCTL=%02x INTRUSBE=%02x\n",
++		 stage, readb(musb->mregs + SUNXI_MUSB_POWER),
++		 readb(musb->mregs + SUNXI_MUSB_DEVCTL),
++		 readb(musb->mregs + SUNXI_MUSB_INTRUSBE));
++}
+ 
+ /* phy_power_on / off may sleep, so we use a workqueue  */
+ static void sunxi_musb_work(struct work_struct *work)
+@@ -117,6 +135,7 @@
+ 		writeb(devctl, musb->mregs + SUNXI_MUSB_DEVCTL);
+ 
+ 		spin_unlock_irqrestore(&musb->lock, flags);
++		sunxi_musb_handoff_trace(musb, "role-work");
+ 	}
+ 
+ 	vbus_on = test_bit(SUNXI_MUSB_FL_VBUS_ON, &glue->flags);
+@@ -237,6 +256,7 @@
+ 			goto error_clk_disable;
+ 	}
+ 
++	sunxi_musb_handoff_trace(musb, "takeover");
+ 	writeb(SUNXI_MUSB_VEND0_PIO_MODE, musb->mregs + SUNXI_MUSB_VEND0);
+ 
+ 	/* Register notifier before calling phy_init() */
+@@ -470,13 +490,24 @@
+ 
+ static void sunxi_musb_writeb(void __iomem *addr, unsigned offset, u8 data)
+ {
++	struct sunxi_glue *glue;
++
+ 	if (addr == sunxi_musb->mregs) {
+ 		/* generic control or fifo control reg access */
+ 		switch (offset) {
+ 		case MUSB_FADDR:
+ 			return writeb(data, addr + SUNXI_MUSB_FADDR);
+ 		case MUSB_POWER:
+-			return writeb(data, addr + SUNXI_MUSB_POWER);
++			writeb(data, addr + SUNXI_MUSB_POWER);
++			glue = dev_get_drvdata(sunxi_musb->controller->parent);
++			if (test_bit(SUNXI_MUSB_FL_HANDOFF_TRACE, &glue->flags) &&
++			    glue->power_trace_count < 4) {
++				glue->power_trace_count++;
++				dev_info(glue->dev,
++					 "USB handoff: POWER write=%02x read=%02x\n",
++					 data, readb(addr + SUNXI_MUSB_POWER));
++			}
++			return;
+ 		case MUSB_INTRUSB:
+ 			return writeb(data, addr + SUNXI_MUSB_INTRUSB);
+ 		case MUSB_INTRUSBE:
+@@ -489,7 +520,16 @@
+ 					"sunxi-musb does not have testmode\n");
+ 			return;
+ 		case MUSB_DEVCTL:
+-			return writeb(data, addr + SUNXI_MUSB_DEVCTL);
++			writeb(data, addr + SUNXI_MUSB_DEVCTL);
++			glue = dev_get_drvdata(sunxi_musb->controller->parent);
++			if (test_bit(SUNXI_MUSB_FL_HANDOFF_TRACE, &glue->flags) &&
++			    glue->devctl_trace_count < 4) {
++				glue->devctl_trace_count++;
++				dev_info(glue->dev,
++					 "USB handoff: DEVCTL write=%02x read=%02x\n",
++					 data, readb(addr + SUNXI_MUSB_DEVCTL));
++			}
++			return;
+ 		case MUSB_TXFIFOSZ:
+ 			return writeb(data, addr + SUNXI_MUSB_TXFIFOSZ);
+ 		case MUSB_RXFIFOSZ:
+@@ -731,6 +771,9 @@
+ 	if (of_device_is_compatible(np, "allwinner,suniv-f1c100s-musb"))
+ 		pdata.config = &sunxi_musb_hdrc_config_suniv;
+ 
++	if (of_device_is_compatible(np, "allwinner,suniv-f1c100s-musb"))
++		set_bit(SUNXI_MUSB_FL_HANDOFF_TRACE, &glue->flags);
++
+ 	glue->dev = &pdev->dev;
+ 	INIT_WORK(&glue->work, sunxi_musb_work);
+ 	glue->host_nb.notifier_call = sunxi_musb_host_notifier;
+diff --git a/drivers/phy/allwinner/phy-sun4i-usb.c b/drivers/phy/allwinner/phy-sun4i-usb.c
+--- a/drivers/phy/allwinner/phy-sun4i-usb.c
++++ b/drivers/phy/allwinner/phy-sun4i-usb.c
+@@ -166,6 +166,11 @@
+ 	iscr &= ~clr;
+ 	iscr |= set;
+ 	writel(iscr, data->base + REG_ISCR);
++	if (data->cfg->type == suniv_f1c100s_phy &&
++	    ((clr | set) & (ISCR_FORCE_ID_MASK | ISCR_FORCE_VBUS_MASK)))
++		dev_info(&_phy->dev,
++			 "USB handoff: ISCR write=%08x read=%08x dr_mode=%u\n",
++			 iscr, readl(data->base + REG_ISCR), data->dr_mode);
+ }
+ 
+ static void sun4i_usb_phy0_set_id_detect(struct phy *phy, u32 val)
+@@ -287,6 +292,11 @@
+ 		clk_disable_unprepare(phy->clk);
+ 		return ret;
+ 	}
++
++	if (data->cfg->type == suniv_f1c100s_phy)
++		dev_info(&_phy->dev,
++			 "USB handoff: phy-init ISCR=%08x dr_mode=%u\n",
++			 readl(data->base + REG_ISCR), data->dr_mode);
+ 
+ 	if (data->cfg->type == sun8i_a83t_phy ||
+ 	    data->cfg->type == sun50i_h6_phy) {

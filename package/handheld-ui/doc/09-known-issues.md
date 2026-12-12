@@ -14,23 +14,27 @@
 
 ## 功能占位
 
-- 文件页搜索框未接输入法
-- 文件页分类胶囊（全部/图片/视频/文档/音频）只是视觉占位
-- 文件行没有打开/预览行为
+- 文件页只支持目录浏览，点击文件没有打开/预览行为
+- 文件页没有搜索和分类过滤；类别只通过行内图标和副标题区分
 - 电池状态是固定图标
 - 背光亮度是“未接入”
-- 音乐、照片、视频是占位页
+- 音乐、照片仍为占位页
+- 视频已接入 SD 卡列表、OSD 播放/暂停、seek、±10 秒和退出；暂停保留最后一帧
+- 视频 OSD 依赖 DRM overlay plane 和 ARGB8888，需要实机确认平面能力
+- 视频 seek 会重建 V4L2/DPB，连续高频 seek 需观察 CMA 和恢复时间
+- 视频只支持 H.264 + AAC MP4；不支持 1080p 实时、HEVC/VP9/AV1
 - 没有控制中心
+- 应用是编译期静态模块，没有动态插件；`APP_TAKEOVER` 目前只接入了视频
+- 应用注册表顺序、源文件和图标都需要手工同步，尚未提供按图标裁剪的 Kconfig
 
 ## WiFi
 
-- 当前支持 RTL8188ETV（`0bda:0179`）和 WPA/WPA2 PSK
-- 不支持 WPA3/Enterprise、AP 模式、WiFi 扫描页面
-- 密码只能通过串口 `wifi-connect` 或编辑 `/etc/wpa_supplicant.conf` 配置
-- 未配置网络时只加载驱动并显示“未连接”
-- 驱动使用内核 5.4 staging `r8188eu`，稳定性需实机验证
-- USB Host 依赖板子 VBUS 供电；`lsusb` 不出现设备时先查硬件
-- 增加 WiFi 固件、wpa_supplicant、iw 后 rootfs 余量约 2.0MB
+- 支持 RTL8188ETV（`0bda:0179`）、可见开放网络和 WPA/WPA2 PSK。
+- 不支持 WEP、仅 WPA3、Enterprise、AP 模式、隐藏网络新增、中文输入法或门户认证检测。
+- 中文 SSID 使用 MiSans 18px 2bpp 字库回退；非 UTF-8/控制字节显示为转义文本，身份仍使用原始字节。
+- 驱动使用内核 5.4 staging `r8188eu`，连接和 DHCP 稳定性需实机验证。
+- 用户已验证预插网卡复位后可枚举；本次修改没有进一步验证完全断电冷启动。
+- 本次 rootfs 大小和余量见交付校验报告；超过 7MiB 时禁止刷入 rom。
 
 ## 交互限制
 
@@ -48,6 +52,8 @@
 - 字体源文件（MiSans/Material Symbols TTF）也不在包内
 - 如果清理了 `output/`，需要重新准备字体和生成脚本才能重做图标/壁纸
 - 建议后续把生成脚本和字体源移到 `package/handheld-ui/tools/` 并补 README
+- 应用模块目录和依赖规则见 `11-app-architecture.md`；新增/删除应用时同步更新
+  `apps/registry.inc`、`handheld-ui.mk`、图标声明和资源
 - `handheld-ui.hash` 已从旧的 `LICENSE-OFL.txt` 更新为当前三个许可证文件
 
 ## 文档维护

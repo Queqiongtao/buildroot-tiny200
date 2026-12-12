@@ -1,40 +1,9 @@
 #!/bin/sh
-#
-# Configure a WPA/WPA2 network and restart the WiFi service.
-# Usage: wifi-connect "SSID" "password"
-#        wifi-connect "SSID"          # open network
-#
-set -u
-
-CONF=/etc/wpa_supplicant.conf
-
-if [ $# -lt 1 ] || [ -z "$1" ]; then
-	echo "Usage: wifi-connect <ssid> [password]" >&2
-	exit 1
+# Legacy syntax; all changes go through the same manager as the touchscreen UI.
+# For scripts, prefer: wifi-ctl connect SSID --password-stdin -
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo 'Usage: wifi-connect SSID [password]' >&2; exit 2; }
+if [ "$#" -eq 2 ]; then
+ printf '%s\n' "$2" | /usr/bin/wifi-ctl connect "$1" --password-stdin -
+else
+ exec /usr/bin/wifi-ctl connect "$1"
 fi
-
-SSID=$1
-PSK=${2:-}
-TMP=/tmp/wpa_supplicant.conf.$$
-
-{
-	echo "ctrl_interface=/var/run/wpa_supplicant"
-	echo "ap_scan=1"
-	echo
-	if [ -n "$PSK" ]; then
-		/usr/sbin/wpa_passphrase "$SSID" "$PSK" | sed '/#psk=/d'
-	else
-		echo "network={"
-		echo "    ssid=\"$SSID\""
-		echo "    key_mgmt=NONE"
-		echo "}"
-	fi
-} > "$TMP" || {
-	rm -f "$TMP"
-	exit 1
-}
-
-mv "$TMP" "$CONF"
-chmod 600 "$CONF"
-echo "WiFi configured: $SSID"
-/etc/init.d/S98wifi restart

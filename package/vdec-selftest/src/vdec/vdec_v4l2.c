@@ -100,6 +100,12 @@ static int create_buffers(int video_fd, unsigned int type,
 			type, strerror(errno));
 		return -1;
 	}
+	if (buffers.count < buffers_count) {
+		fprintf(stderr,
+			"vdec: created only %u/%u buffers for type %d\n",
+			buffers.count, buffers_count, type);
+		return -1;
+	}
 
 	return 0;
 }
@@ -138,8 +144,9 @@ static int query_and_map(int video_fd, unsigned int type, unsigned int index,
 
 	rc = ioctl(video_fd, VIDIOC_QUERYBUF, &buffer);
 	if (rc < 0) {
-		fprintf(stderr, "vdec: unable to query buffer: %s\n",
-			strerror(errno));
+		fprintf(stderr,
+			"vdec: unable to query buffer type=%u index=%u: %s\n",
+			type, index, strerror(errno));
 		return -1;
 	}
 

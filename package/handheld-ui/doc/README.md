@@ -28,6 +28,7 @@
 | 显示后端 | DRM/KMS `/dev/dri/card0`，失败回退 `/dev/fb0` |
 | 输入 | evdev `/dev/input/event0`，GT911 |
 | 主进程 | 单进程、单线程 LVGL 循环 |
+| 应用模型 | 编译期静态模块，每图标一个 `apps/<id>/` 目录 |
 | 目标二进制 | `/usr/bin/handheld-ui` |
 | 启动脚本 | `/etc/init.d/S99ui` |
 | 守护进程 | `ui-supervisor`（shell） |
@@ -57,6 +58,10 @@
    - MIT、MiSans、Material Symbols
 9. [已知问题](09-known-issues.md)
    - 占位功能、性能限制、待整理项
+10. [设置页 WiFi](10-wifi.md)
+    - 扫描、连接、密码框与独立管理进程
+11. [应用模块架构](11-app-architecture.md)
+    - 每图标一目录、app 契约、依赖规则、引擎边界
 
 ## 图表
 
@@ -76,3 +81,6 @@ Mermaid 源文件在 `diagrams/`：
 - [构建、校验与烧录](../../../board/liulianpi/doc/build/build-and-verify.md)
 - [GT911 触摸接入](../../../board/liulianpi/doc/changes/2026-12-02-gt911-touch.md)
 - [文档总索引](../../../board/liulianpi/doc/README.md)
+
+- [2026-12-06：设置页 WiFi 扫描、连接与多网络保存](10-wifi.md)
+- [2026-12-12：应用模块化架构](11-app-architecture.md)

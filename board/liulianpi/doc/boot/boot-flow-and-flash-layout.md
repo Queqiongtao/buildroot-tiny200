@@ -27,11 +27,13 @@
 BROM
  └─ SPL(sunxi spl,从 MMC0/MMC1 尝试,失败回落 SPI NOR)
      └─ U-Boot 2020.07
+         ├─ misc_init_r: 初始化 USB Gadget（早于自动启动倒计时）
          ├─ distro_bootcmd:
          │   1. scan_boot_slot     扫描启动槽(mmC0/mmc1/spi-nor/spi-nand)
          │   2. show_splash        从 splash 分区读 BMP 并显示,点亮背光
          │   3. boot targets       按 fel → dfu → mmc0 → mmc1 → spi 顺序
          └─ spi → nor_boot:sf read kernel.itb 到 0x81000000,bootm
+             ├─ OS prepare: 结束 USB 会话、停止 MUSB 并释放 PHY/时钟
              └─ Linux 5.4.99(从 FIT 中取 zImage + devicetree.dtb)
                  └─ /preinit(rootfs 内,见下)→ chroot /tmp /sbin/init
 ```

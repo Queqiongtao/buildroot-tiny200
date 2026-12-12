@@ -21,7 +21,7 @@ HANDHELD_UI_SITE_METHOD = local
 make handheld-ui
 ```
 
-修改了资源 C 文件、字体或 `main.c` 后，如果增量构建没有重新编译，使用：
+修改了资源 C 文件、字体、`main.c` 或 `apps/` 下的应用模块后，如果增量构建没有重新编译，使用：
 
 ```sh
 make handheld-ui-dirclean

@@ -38,7 +38,13 @@
 - [变更记录 2026-12-04:USB WiFi RTL8188ETV 支持](changes/2026-12-04-usb-wifi-rtl8188etv.md)
 - [变更记录 2026-12-04:USB Host PE2/OTG 修复](changes/2026-12-04-usb-host-pe2-otg.md)
 - [变更记录 2026-12-05:USB Host 控制器启动修复](changes/2026-12-05-usb-host-musb-start.md)
+- [变更记录 2026-12-05:USB Host 交接清理与硬件状态诊断](changes/2026-12-05-usb-host-handoff.md)
+- [变更记录 2026-12-05:USB 预插冷启动枚举诊断](changes/2026-12-05-usb-coldplug-diagnostics.md)
 - [变更记录 2026-12-04:调试日志总开关](changes/2026-12-04-debug-log-switch.md)
+- [变更记录 2026-12-12:handheld-ui 应用模块化](changes/2026-12-12-handheld-ui-app-modules.md)
+- [变更记录 2026-12-12:视频应用、OSD 控制与 seek](changes/2026-12-12-video-player-osd-seek.md)
+- [变更记录 2026-12-12:SD 卡文件浏览器](changes/2026-12-12-file-browser.md)
+- [变更记录 2026-12-12:全局字体层级与布局统一](changes/2026-12-12-typography-unification.md)
 
 ## 维护约定
 
@@ -47,3 +53,5 @@
 2. 疑难问题解决后在 `troubleshooting/` 下补一篇完整复盘。
 3. 每次重新构建后,按 `build/build-and-verify.md` 中的“产物必查清单”检查镜像,
    尤其是**镜像内文件的属主必须是 root** 这一项(见故障复盘)。
+
+- [2026-12-06：设置页 WiFi 扫描、连接与多网络保存](changes/2026-12-06-wifi-settings.md)

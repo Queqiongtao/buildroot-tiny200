@@ -153,8 +153,16 @@ audio-test                        # 播放内置测试音
 
 支持 H.264 Constrained Baseline + AAC-LC，实时上限 720p；1024×600 为日常格式，
 1080p 只能慢速解码。HEVC 等格式请先在主机用
-`./tools/convert-for-f1c100s.sh input.mp4` 转码。详见
-[构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md)。
+`./tools/convert-for-f1c100s.sh input.mp4` 转码。
+
+首页“视频”应用会列出 `/mnt/sd` 下的 MP4。进入播放后：
+- 单击屏幕显示 OSD；3 秒无操作自动隐藏；
+- 支持播放/暂停、拖动进度条 seek、±10 秒和屏幕退出按钮；
+- 暂停保留最后一帧；
+- 音量跟随设置页。
+
+详见 [构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md) 和
+[视频播放变更记录](board/liulianpi/doc/changes/2026-12-12-video-player-osd-seek.md)。
 
 ### 7. 掌上 UI（默认自启动）
 
@@ -162,7 +170,7 @@ audio-test                        # 播放内置测试音
 **澎湃 OS 4 柔光玻璃风格**桌面，使用 DRM/KMS `/dev/dri/card0`
 （失败回退 `/dev/fb0`）和 `/dev/input/event0`。主界面包含大时钟/
 设备状态小组件、3×2 可左右滑动的 2.5D 应用网格，内置设置、
-文件、时钟、计算器、关于。
+文件、时钟、计算器、关于、音乐、照片、视频；视频已支持列表播放和 OSD 控制。
 
 串口调试：
 
@@ -179,9 +187,11 @@ wifi-connect "SSID" "password"
 wifi-status
 ```
 
-电池、背光亮度仍为 UI 占位，硬件接入后再补。串口 sysmon 调试日志默认关闭，
-可在 **设置 → 系统 → 调试日志** 中打开总开关和 LVGL 调试日志。详见
-[handheld-ui 应用技术文档](package/handheld-ui/doc/README.md)、
+电池、背光亮度仍为 UI 占位，硬件接入后再补。应用模块位于
+`package/handheld-ui/src/apps/`，每个图标一个目录；应用契约和引擎边界见
+[应用模块架构](package/handheld-ui/doc/11-app-architecture.md)。串口 sysmon
+调试日志默认关闭，可在 **设置 → 系统 → 调试日志** 中打开总开关和 LVGL
+调试日志。详见 [handheld-ui 应用技术文档](package/handheld-ui/doc/README.md)、
 [USB WiFi 变更记录](board/liulianpi/doc/changes/2026-12-04-usb-wifi-rtl8188etv.md) 和
 [HyperOS 4 风格 UI 变更记录](board/liulianpi/doc/changes/2026-12-03-handheld-ui-hyperos4.md)。
 

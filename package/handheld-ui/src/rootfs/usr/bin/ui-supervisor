@@ -1,10 +1,18 @@
 #!/bin/sh
 #
-# Run handheld-ui and restart it after any exit. Only the supervisor's
-# own TERM/INT (S99ui stop) stops the UI.
+# Run handheld-ui and restart it after any exit. If the UI exited because it
+# wrote a session request, run the requested full-screen engine first. Only
+# the supervisor's own TERM/INT (S99ui stop) stops the loop.
 #
 
+REQ=/var/run/handheld-session.req
 child=
+
+# Keep diagnostics on the serial port. /dev/console also feeds tty0, which
+# would paint text over the DRM video output during a session handoff.
+LOG=/dev/ttyS0
+[ -c "$LOG" ] || LOG=/dev/null
+exec >>"$LOG" 2>&1
 
 trap 'kill "$child" 2>/dev/null; exit 0' TERM INT
 
@@ -15,13 +23,25 @@ while :; do
 	wait "$child"
 	rc=$?
 
-	echo "ui-supervisor: handheld-ui exited rc=$rc" > /dev/console 2>/dev/null
+	echo "ui-supervisor: handheld-ui exited rc=$rc"
+
+	if [ -f "$REQ" ]; then
+		echo "ui-supervisor: starting session"
+		/usr/bin/session-run &
+		child=$!
+		wait "$child"
+		rc=$?
+		rm -f "$REQ"
+		fails=0
+		echo "ui-supervisor: session exited rc=$rc"
+		continue
+	fi
 
 	fails=$((fails + 1))
 	logger -t handheld-ui "handheld-ui exited rc=$rc (failure $fails)" 2>/dev/null
 
 	if [ "$fails" -ge 5 ]; then
-		echo "ui-supervisor: too many failures, stopping" > /dev/console 2>/dev/null
+		echo "ui-supervisor: too many failures, stopping"
 		logger -t handheld-ui "too many failures, stopping" 2>/dev/null
 		exit 1
 	fi

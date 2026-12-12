@@ -91,7 +91,7 @@ stateDiagram-v2
 
 ### 打开应用
 
-`app_open(scr)`：
+`ui_nav_open(scr)`：
 
 - 当前 screen 是首页：`home_screen = NULL`，不压栈
 - 当前 screen 不是首页：把当前 screen 压入 `nav_stack`
@@ -100,7 +100,7 @@ stateDiagram-v2
 
 ### 返回
 
-`back_click_cb()`：
+`ui_nav_back()`：
 
 - `nav_depth > 0`：弹出最近一个 screen
 - `nav_depth == 0`：重新 `home_create()`，设为 `home_screen`
@@ -113,15 +113,15 @@ stateDiagram-v2
 | 页面 | 创建函数 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | 首页 | `home_create()` | 完成 | 时钟/设备组件、分页图标 |
-| 设置 | `settings_create()` | 完成 | 设备卡片、网络、显示、声音、系统 |
-| 调试日志 | `logs_create()` | 完成 | 总开关 + LVGL 调试日志分类 |
-| 文件 | `files_create()` | 完成 | SD 卡容量、文件夹优先列表 |
-| 时钟 | `clock_create()` | 完成 | 大时间、日期、世界时钟/闹钟卡片 |
-| 计算器 | `calc_create()` | 完成 | 4×4 按键、错误显示 |
-| 关于 | `about_create()` | 完成 | 设备/系统信息、滚动 |
-| 音乐 | `music_create()` | 占位 | `placeholder_create()` |
-| 照片 | `photos_create()` | 占位 | `placeholder_create()` |
-| 视频 | `video_create()` | 占位 | `placeholder_create()` |
+| 设置 | `app_settings_create()` | 完成 | 设备卡片、网络、显示、声音、按键音效开关、系统 |
+| 调试日志 | `app_logs_create()` | 完成 | 总开关 + LVGL 调试日志分类 |
+| 文件 | `app_files_create()` | 完成 | SD 卡目录浏览、路径栏、类型标签 |
+| 时钟 | `app_clock_create()` | 完成 | 大时间、日期、世界时钟/闹钟卡片 |
+| 计算器 | `app_calculator_create()` | 完成 | 4×4 按键、错误显示 |
+| 关于 | `app_about_create()` | 完成 | 设备/系统信息、滚动 |
+| 音乐 | `app_music_create()` | 占位 | `ui_placeholder_screen()` |
+| 照片 | `app_photos_create()` | 占位 | `ui_placeholder_screen()` |
+| 视频 | `app_video_create()` | 完成 | SD 卡 MP4 列表；点击后 session 接管，进入 OSD 播放器 |
 
 ## 应用页统一外壳
 
@@ -168,10 +168,10 @@ stateDiagram-v2
 
 `theme_switch_cb()`：
 
-1. 更新 `dark_theme`
+1. `config_set_dark_theme()`
 2. `config_save()`
 3. 80ms 后 `theme_reload_cb()`
-4. `theme_reload_cb()` 创建新的 `settings_create()`，使用
+4. `theme_reload_cb()` 创建新的 `app_settings_create()`，使用
    `LV_SCREEN_LOAD_ANIM_NONE` 和 `auto_del=true` 替换当前设置页
 
 因为首页壁纸/图标颜色依赖主题，返回首页时会重新 `home_create()` 并加载对应
@@ -191,17 +191,21 @@ stateDiagram-v2
 所有页面都是 LVGL screen 对象。screen 删除时，注册在 screen 上的
 `LV_EVENT_DELETE` 回调负责释放资源。
 
-## WiFi 状态
+## WiFi
 
-- 状态栏 WiFi 图标每秒读取 `/sys/class/net/wlan0/carrier`
-- 设置页 WiFi 行每 3 秒读取 `iw dev wlan0 link` 和 `getifaddrs()`
-- 显示：`未检测到` / `未连接` / `SSID · -65 dBm` / `SSID · 等待 IP`
-- 状态栏只读 sysfs，不在主循环里每秒执行 `iw`
+设置 → WiFi → 选择 SSID → 输入密码 → 连接。已保存的网络点击后立即尝试连接；
+详情提供 IPv4、信号、修改密码、忘记网络。开放网络无需密码。
+页面包含开关、刷新、取消连接；密码键盘支持大小写、数字符号、删除和显示密码。
+返回页面不停止连接，显式取消才回滚本次尝试。失败后可重输密码。
+
+状态栏和设置行读取后台快照；WiFi 页每 750ms 刷新，停留时约每 20s 请求扫描。
+页面删除时清理 timer 和上下文，不向后台传递 LVGL 指针。
+详见 [WiFi 状态机与测试](10-wifi.md)。
 
 ## 应用页滚动与布局
 
 - 设置/关于页内容超过一屏，使用垂直滚动
-- 文件页列表由 `count * 57` 高度的玻璃卡片承载
+- 文件页列表由 `count * 57` 高度的玻璃卡片承载；根目录额外显示 SD 容量卡片
 - 计算器页面固定 4×4，不滚动
 - 时钟页固定内容
 - 占位页使用 150px 图标 + “功能开发中 / 敬请期待”
@@ -210,17 +214,19 @@ stateDiagram-v2
 
 - 深色为默认主题（`dark_theme = 1`）
 - 状态栏时间 18px
-- 页面标题 24px
-- 正文/设置行 18px
-- 辅助文字 16px
+- 页面标题/卡片标题/列表主名称/设置行标题 24px
+- 分组标题/行值/路径/副标题 18px
+- 说明文字/文件大小/页脚 16px
 - 首页应用名 24px
 - 大数字 48px
-- 计算器按键 28px
+- 计算器按键 24px
 - UI 图标 22/44px Material Symbols Rounded
 
 ## 相关文件
 
 - `src/main.c`
+- `src/apps/registry.inc`
+- `src/app_registry.c`
 - `src/ui_icons.h`
 - `src/ui_images.h`
 - `doc/04-assets-and-fonts.md`

@@ -1,0 +1,72 @@
+#!/bin/sh
+#
+# Run one full-screen engine requested by handheld-ui. The UI has already
+# exited and released DRM. Only whitelisted app/path combinations are run.
+#
+
+REQ=/var/run/handheld-session.req
+app=
+path=
+
+# Player diagnostics belong on the serial port, never on the LCD.
+LOG=/dev/ttyS0
+[ -c "$LOG" ] || LOG=/dev/null
+exec >>"$LOG" 2>&1
+
+[ -f "$REQ" ] || exit 1
+
+while IFS='=' read -r key value; do
+	case "$key" in
+	app)  app="$value" ;;
+	path) path="$value" ;;
+	esac
+done < "$REQ"
+
+case "$app" in
+video)
+	# The UI lists .mp4 case-insensitively; accept .Mp4/.MP4 here too.
+	ext=$(printf '%s' "${path##*.}" | tr 'A-Z' 'a-z')
+	case "$path" in
+	/mnt/sd/*) ;;
+	*)
+		echo "session-run: bad video path: <$path>"
+		exit 1
+		;;
+	esac
+	[ "$ext" = mp4 ] || {
+		echo "session-run: bad video path: <$path>"
+		exit 1
+	}
+	[ -f "$path" ] || {
+		echo "session-run: video not found: $path"
+		exit 1
+	}
+	;;
+*)
+	echo "session-run: unsupported app: $app"
+	exit 1
+	;;
+esac
+
+# Let the engine draw instead of the kernel console.
+echo 1 > /proc/sys/kernel/printk 2>/dev/null
+for i in 0 1 2 3 4 5 6 7; do
+	[ -e "/sys/class/vtconsole/vtcon$i/name" ] || continue
+	grep -q "frame buffer" "/sys/class/vtconsole/vtcon$i/name" 2>/dev/null &&
+		echo 0 > "/sys/class/vtconsole/vtcon$i/bind" 2>/dev/null
+done
+
+case "$app" in
+video)
+	/usr/bin/mp4play -o "$path" &
+	player=$!
+	trap 'kill "$player" 2>/dev/null; wait "$player" 2>/dev/null; exit 0' TERM INT
+	wait "$player"
+	rc=$?
+	trap - TERM INT
+	;;
+esac
+
+# Keep printk suppressed until handheld-ui has unbound fbcon and cleared
+# fb0.  The UI restores the console loglevel itself.
+exit "$rc"

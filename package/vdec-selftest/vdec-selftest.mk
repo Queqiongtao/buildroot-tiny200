@@ -25,6 +25,8 @@ VDEC_SELFTEST_SRCS = \
 
 MP4PLAY_SRCS = \
 	$(@D)/mp4play.c \
+	$(@D)/video_osd.c \
+	$(@D)/osd_assets.c \
 	$(VDEC_COMMON_SRCS) \
 	$(@D)/vdec/mp4_audio_demux.c
 

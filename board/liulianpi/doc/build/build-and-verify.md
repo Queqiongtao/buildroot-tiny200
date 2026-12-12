@@ -24,11 +24,16 @@ make -j$(nproc)
 | 改动 | 命令 |
 | ---- | ---- |
 | U-Boot defconfig(`uboot.defconfig`) | `make uboot-dirclean uboot` |
+| U-Boot 补丁(`board/allwinner/suniv-f1c100s/patch/u-boot/`) | `make uboot-dirclean` 后执行 `make uboot` |
 | 内核 DTS / 内核配置 | `make linux-rebuild`(DTS 在 build 阶段重新拷贝并编译) |
 | **内核补丁**(`board/allwinner/suniv-f1c100s/patch/linux/`) | `make linux-dirclean linux`(补丁只在解包阶段应用,rebuild 不会重新打补丁) |
 | rootfs 内容 / fakeroot / busybox | 删除镜像后 `make`:`rm -f output/images/rootfs.* output/images/sysimage-*.img && make` |
 
 > rootfs 镜像文件被删除后才会重新生成;只改板级源文件不删镜像时,`make` 不会重建 rootfs。
+
+对于 USB 热插拔已成功、预插冷启动仍失败的诊断版本，参见
+[USB 预插冷启动枚举诊断](../changes/2026-12-05-usb-coldplug-diagnostics.md)。
+该轮交付的 `output/usb-coldplug-diagnostics/kernel.itb` 可单独更新 `kernel` 分区。
 
 ## 构建产物(output/images)
 
@@ -132,6 +137,47 @@ mp4play -m /mnt/sd/test.mp4           # 静音，只显示视频
 mp4play -l /mnt/sd/test.mp4           # 循环播放
 mp4play -b 4 /mnt/sd/test.mp4         # 覆盖 capture buffer 数（4..9）
 mp4play -p 1 /mnt/sd/test.mp4         # plane 0 不是视频层时指定 plane
+mp4play -o /mnt/sd/test.mp4           # 带 OSD：暂停/seek/±10s/退出
+```
+
+首页“视频”应用会列出 `/mnt/sd` 下顶层的 MP4。点击后 UI 退出，supervisor
+启动 `mp4play -o`；播放结束或 OSD“退出”后 UI 重启。OSD 是底部悬浮玻璃控制条：
+`-10s`、播放/暂停、`+10s`、可拖动进度条、时间、音量减/加、关闭；图标来自
+Material Symbols，时间是 MiSans 子集。音量每次调整 4 级（0..63），调整时
+在按钮上方显示数值 1.5 秒；播放器直接设置 ALSA，并把结果写入
+`/var/run/handheld-volume`；UI 重启后读取并保存，设置页和主页会显示新音量。OSD 使用两块 ARGB8888 dumb buffer 轮换，
+只画后台 buffer 再切换 plane，点击/拖动时不会写入正在扫描的 framebuffer。
+OSD 依赖 DRM overlay plane，实机可用 `modetest -M sun4i-drm` 检查。
+
+播放中点 OSD 右侧音量减/加，每次变化 4 级，按钮上方会显示 1.5 秒当前
+数值；串口同时打印：
+
+```text
+audio: user volume 44/63
+```
+
+退出播放器后进入设置页，音量滑杆应保持在 44。
+
+seek 时播放器会保留当前正在显示的一帧，串口可见：
+
+```text
+display: hold fb 60 across seek
+display: released seek-hold fb 60
+```
+
+第一行表示旧帧已保留，第二行表示新目标帧已显示并释放旧 FB；这期间不应
+出现视频层黑屏。
+
+播放器的 stdout/stderr 只写串口 `/dev/ttyS0`；session handoff 期间 UI 不重新
+绑定 fbcon，并在进入/退出时清空 `/dev/fb0`，因此 LCD 上不会再出现
+`Console: switching...`、`handheld-ui: exiting` 或旧 boot console 文本。
+session 结束后 supervisor 立即重启 UI，不再额外等待 1 秒。
+
+OSD 图标和数字字形由脚本生成；修改字体或图标后重新生成：
+
+```sh
+python3 package/vdec-selftest/tools/gen-osd-assets.py
+output/host/bin/host-make vdec-selftest-dirclean vdec-selftest
 ```
 
 显示模式：
@@ -248,8 +294,8 @@ cat /sys/kernel/debug/dri/0/clients   # handheld-ui 的 master 应为 y
 - 点击图标或 24px 标签进入应用，返回按钮回桌面
 - 设置页为玻璃分组列表：深色模式 switch 切换后立即生效，音量滑杆可用
 - 设置页没有“退出界面”入口；停止 UI 使用串口 `/etc/init.d/S99ui stop`
-- 文件页有搜索框、分类胶囊、SD 容量卡片和文件夹优先列表；
-  搜索框/胶囊首版为视觉占位
+- 文件页支持 SD 卡内逐级目录浏览：路径栏、刷新、返回上一级、SD 容量卡片；
+  每个条目显示文件夹/视频/图片/音频/文档/文件类型和文件大小
 - 从设置进入“关于”，返回应回到设置而不是桌面
 - 时钟每秒更新，底部显示世界时钟/闹钟卡片；计算器数字/运算符分色
 - `kill -9 $(pidof handheld-ui)` 后 supervisor 自动重启，串口会打印
@@ -280,6 +326,10 @@ echo 1 > /sys/class/vtconsole/vtcon1/bind
 详细说明见 `../changes/2026-12-02-handheld-ui.md`。
 
 ## WiFi 验证（RTL8188ETV）
+
+USB 设备不枚举时，参照
+[USB Host 交接清理与硬件状态诊断](../changes/2026-12-05-usb-host-handoff.md)。
+`a_wait_bcon` 是软件等待状态，须结合 `DEVCTL` 与实际枚举结果判断。
 
 ```sh
 lsusb

@@ -29,7 +29,28 @@ package/handheld-ui/
 ├── README.md
 ├── doc/                 # 本文档
 └── src/
-    ├── main.c
+    ├── main.c                 # 组合根：显示/输入/主循环
+    ├── app.h                  # 应用契约
+    ├── app_registry.c         # 图标注册表
+    ├── app_activate.c         # 页面/服务/接管策略
+    ├── shell_home.c           # 首页
+    ├── ui_common.c/.h         # 共享控件、状态栏
+    ├── ui_nav.c/.h            # 打开/返回/退出
+    ├── ui_theme.c/.h          # 主题
+    ├── config.c/.h            # 持久化设置
+    ├── platform.c/.h          # fbcon、时钟、退出标志
+    ├── wifi_status.c/.h       # WiFi 状态
+    ├── audio_route.c/.h       # 音量/PA
+    ├── apps/
+    │   ├── registry.inc
+    │   ├── settings/          # 设置、调试日志、WiFi 视图
+    │   ├── files/
+    │   ├── clock/
+    │   ├── calculator/
+    │   ├── about/
+    │   ├── music/
+    │   ├── photos/
+    │   └── video/
     ├── ui_icons.h
     ├── ui_images.h
     ├── font_*.c
@@ -42,6 +63,9 @@ package/handheld-ui/
         └── usr/bin/ui-supervisor
 ```
 
+应用模块、注册表和依赖规则详见
+[11-app-architecture.md](11-app-architecture.md)。
+
 `handheld-ui.mk` 使用 Buildroot `generic-package`，`HANDHELD_UI_SITE` 指向
 `package/handheld-ui/src`，所以 `doc/` 不会进入构建目录或 rootfs。
 
@@ -51,6 +75,7 @@ package/handheld-ui/
 lvgl
 tinyalsa
 libdrm
+wpa_supplicant（libwpa_client）
 ```
 
 链接参数包含：
@@ -86,17 +111,23 @@ flowchart TD
 
 同一份 Mermaid 源码见 [diagrams/architecture.mmd](diagrams/architecture.mmd)。
 
-WiFi 由 `S98wifi` 独立启动：`r8188eu` staging 模块加载固件，`wpa_supplicant`
-负责关联，`udhcpc` 获取 DHCP。UI 只读取 `wlan0` 的 sysfs 和 `iw` 输出，不直接
-管理连接。
+WiFi 由 `S98wifi` 启动独立的 `wifi-manager` 进程。它通过 libwpa_client 的
+命令和事件连接管理 supplicant，并独立监督网卡热插拔、关联和 DHCP。
+UI 通过权限 0600 的 Unix datagram socket 发送请求，读取原子发布的状态快照；
+所有 LVGL 对象只在 UI 主线程操作，扫描与网络超时不会阻塞界面。
+详见 [WiFi 连接实现](10-wifi.md)。
 
 ## 进程与线程模型
 
-- `ui-supervisor` 是一个 shell 进程，只负责启动和重启 `/usr/bin/handheld-ui`
-- `handheld-ui` 是单进程应用
+- `ui-supervisor` 是一个 shell 进程，负责启动/重启 `/usr/bin/handheld-ui`
+- `handheld-ui` 是唯一的 LVGL UI 进程，应用模块静态编译进该进程
 - LVGL 主循环在同一个线程中完成输入、定时器、布局、绘制和提交
-- 没有工作线程、没有异步 UI 任务队列
+- 没有 UI 工作线程、没有异步 UI 任务队列
 - 所有页面生命周期和定时器都在主线程中管理
+
+应用模块不是独立二进制；只有需要独占 DRM/ALSA 或长期后台运行的
+`APP_TAKEOVER`/`APP_SERVICE` 能力，才计划拆成独立引擎进程。当前已完成
+UI 壳和应用模块拆分，接管引擎尚未接入。
 
 这种模型简单、内存占用低，但要求每个回调都尽量短。文件列表读取、
 `statvfs`、`uname` 等操作都在页面创建时同步执行；文件数量上限为 200。
@@ -111,8 +142,8 @@ WiFi 由 `S98wifi` 独立启动：`r8188eu` staging 模块加载固件，`wpa_su
 2. `lv_linux_drm_set_file("/dev/dri/card0")`
 3. 如果 DRM 失败，删除 display，等待 `/dev/fb0`
 4. `lv_linux_fbdev_create()` + `lv_linux_fbdev_set_file("/dev/fb0")`
-5. 使用 `fbcon_set_bind(0)` 解绑 framebuffer console
-6. 退出时 `fbcon_set_bind(1)` 恢复
+5. 使用 `platform_fbcon_bind(0)` 解绑 framebuffer console
+6. 退出时 `platform_fbcon_bind(1)` 恢复
 
 显示缓冲区和刷新由 LVGL 的 Linux DRM/fbdev driver 管理。UI 不做直接
 framebuffer 写入。
@@ -132,7 +163,7 @@ framebuffer 写入。
 - 首页：`home_create()`
 - 应用页统一外壳：`ui_std_screen(title, &content)`
 - 页面切换：`lv_screen_load_anim()`
-- 返回：`back_click_cb()` 从 `nav_stack` 弹栈，否则重新创建首页
+- 返回：`ui_nav_back()` 从 `nav_stack` 弹栈，否则重新创建首页
 
 `ui_std_screen()` 负责：
 
@@ -143,8 +174,10 @@ framebuffer 写入。
 - 可滚动内容容器（`CONTENT_Y=112`，高度 488）
 - 底部手势条
 
-应用页不是独立进程，也不是独立二进制；设置、文件、时钟、计算器、关于、
-音乐、照片、视频都是 `main.c` 中的 `*_create()` 函数。
+应用页仍然是同一个 `handheld-ui` 进程里的 LVGL screen。每个图标对应
+`src/apps/<id>/` 下的一个模块，通过 `app_desc_t` 描述符注册；首页通过
+`app_count()`/`app_at()` 读取注册表，不直接包含页面函数。详见
+[11-app-architecture.md](11-app-architecture.md)。
 
 ## 资源模型
 
@@ -162,7 +195,7 @@ framebuffer 写入。
 
 ## 关键常量
 
-定义在 `main.c` 顶部：
+定义在 `ui_common.h`：
 
 | 常量 | 值 | 说明 |
 | --- | --- | --- |
@@ -191,30 +224,31 @@ framebuffer 写入。
 
 | 函数/符号 | 作用 |
 | --- | --- |
-| `main()` | 配置加载、显示/输入初始化、首页创建、主循环 |
+| `main()` | 配置加载、显示/输入初始化、主循环 |
 | `config_load()` / `config_save()` | `/root/.handheld-ui.conf` 读写 |
-| `time_load()` / `time_save()` | `/root/.hwclock` 读写 |
-| `fbcon_set_bind()` | 解绑/恢复 framebuffer console |
+| `platform_time_load()` / `platform_time_save()` | `/root/.hwclock` 读写 |
+| `platform_fbcon_bind()` | 解绑/恢复 framebuffer console |
 | `ui_statusbar()` | 状态栏、时间、SD/WiFi/USB/电池图标 |
 | `ui_glass_card()` | 应用页玻璃卡片 |
 | `ui_row()` | 设置/关于页标准行 |
 | `ui_std_screen()` | 应用页统一外壳 |
-| `app_open()` | 打开应用并入栈 |
-| `back_click_cb()` | 返回或回首页 |
+| `app_activate()` | 页面打开或接管策略 |
+| `ui_nav_open()` / `ui_nav_back()` | 打开应用、返回或回首页 |
 | `home_create()` | 首页 |
 | `home_page_fill()` | 单页 3×2 图标填充 |
-| `settings_create()` | 设置页 |
-| `files_create()` | 文件页 |
-| `clock_create()` | 时钟页 |
-| `calc_create()` | 计算器 |
-| `about_create()` | 关于页 |
-| `placeholder_create()` | 音乐/照片/视频占位页 |
+| `app_settings_desc` | 设置页 |
+| `app_files_desc` | 文件页 |
+| `app_clock_desc` | 时钟页 |
+| `app_calculator_desc` | 计算器 |
+| `app_about_desc` | 关于页 |
+| `app_music_desc` / `app_photos_desc` | 媒体占位页 |
+| `app_video_desc` | 视频列表；takeover 后由 `mp4play -o` 播放 |
 
 ## 扩展点
 
 - 新增页面：见 [07-adding-a-page.md](07-adding-a-page.md)
 - 新增图标/壁纸：见 [04-assets-and-fonts.md](04-assets-and-fonts.md)
-- 调整首页布局：优先改 `main.c` 中的布局常量和 `home_page_fill()`
+- 调整首页布局：优先改 `shell_home.c` 中的布局常量和 `home_page_fill()`
 - 调整应用页样式：优先改 `ui_std_screen()`、`ui_glass_card()`、`ui_row()`
 - 调整主题色：改 `theme_*()` 系列函数
 
@@ -224,4 +258,5 @@ framebuffer 写入。
 - 应用页使用不透明渐变卡片，避免大面积 alpha
 - 图标全部 ARGB8888，换取圆角和阴影质量，代价是滑动时内存带宽较高
 - 不做实时模糊；视觉上的“玻璃”是静态近似
-- 不引入多进程/多线程，降低内存和调试复杂度
+- UI 保持单进程单线程；全屏/后台能力按需拆成独立引擎，避免多个 UI 进程
+  抢占 DRM master，也避免重复字体/壁纸/图标资源

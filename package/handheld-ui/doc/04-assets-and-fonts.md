@@ -5,39 +5,46 @@
 
 ## 字体
 
-| 用途 | 字体 | 大小 | 文件 |
+| 角色 | 字体 | 大小 | 文件 |
 | --- | --- | --- | --- |
-| 辅助文字/分组标题 | MiSans Regular | 16px | `font_mi_16.c` |
-| 正文/设置行/文件名 | MiSans Regular | 18px | `font_mi_18.c` |
-| 页面标题/首页应用名 | MiSans DemiBold | 24px | `font_mi_24.c` |
-| 计算器按键 | MiSans Medium | 28px | `font_mi_28.c` |
-| 大时钟/计算器显示 | MiSans Light | 48px | `font_mi_48.c` |
+| Caption：说明、文件大小、页脚 | MiSans Regular | 16px | `font_mi_16.c` |
+| Section/Secondary：分组标题、行值、路径、副标题 | MiSans Regular | 18px | `font_mi_18.c` |
+| Primary：页面标题、卡片标题、设置行、文件名、应用名、按键 | MiSans DemiBold | 24px | `font_mi_24.c` |
+| Display：大时钟、计算器结果 | MiSans Light | 48px | `font_mi_48.c` |
 | 状态栏/行内图标 | Material Symbols Rounded | 22px | `font_icon_22.c` |
 | 空状态大图标 | Material Symbols Rounded | 44px | `font_icon_44.c` |
 
-字体宏定义在 `main.c`：
+字体声明和字号宏定义在 `ui_fonts.h`：
 
 ```c
-#define FONT_SMALL    (&ui_font_mi_16)
-#define FONT_ZH       (&ui_font_mi_18)
-#define FONT_APP      (&ui_font_mi_24)
-#define FONT_TITLE    (&ui_font_mi_24)
-#define FONT_KEY      (&ui_font_mi_28)
-#define FONT_NUM      (&ui_font_mi_48)
-#define FONT_ICON     (&ui_font_icon_22)
-#define FONT_ICON_BIG (&ui_font_icon_44)
+#define FONT_DISPLAY (&ui_font_mi_48)
+#define FONT_PRIMARY (&ui_font_mi_24)
+#define FONT_SECTION (&ui_font_mi_18)
+#define FONT_CAPTION (&ui_font_mi_16)
+#define FONT_ACTION  (&ui_font_mi_18)
+#define FONT_KEYPAD  (&ui_font_mi_24)
+
+/* Compatibility aliases */
+#define FONT_SMALL FONT_CAPTION
+#define FONT_ZH    FONT_SECTION
+#define FONT_APP   FONT_PRIMARY
+#define FONT_TITLE FONT_PRIMARY
+#define FONT_KEY   FONT_KEYPAD
+#define FONT_NUM   FONT_DISPLAY
 ```
 
 ### 字体子集
 
 - MiSans 字体通过 `lv_font_conv` 生成 4bpp LVGL 字体
+- 28px 字体不再是 UI 字号体系的一部分，计算器按键使用 24px
 - 包含 ASCII `0x20–0x7F`
 - 中文字符来自实际 UI 字符串集合
 - 不为未使用的汉字保留字形，控制二进制体积
 - 字体源文件在 `output/assets/fonts/`，C 数组在 `src/`
 
-重新生成字体时，需要保证 `ui_symbols` 覆盖 `main.c` 中所有非 ASCII 字符。
-可用脚本扫描 `main.c` 并去重。
+重新生成字体时，需要保证 `ui_symbols` 覆盖所有应用源码中的非 ASCII 字符。
+`tools/gen-wifi-fonts.py` 会扫描 `src/` 下的 `.c`/`.h`/`.inc`（排除生成资源）
+并去重。
 
 ### 许可证
 
@@ -65,7 +72,7 @@
   - 页码点（运行时对象）
   - Dock（已移除）
 
-首页小组件位置必须与 `main.c` 保持一致：
+首页小组件位置必须与 `shell_home.c` 保持一致：
 
 | 元素 | 位置/尺寸 |
 | --- | --- |
@@ -203,7 +210,8 @@ make handheld-ui
 3. 运行生成脚本
 4. 更新 `src/ui_images.h`
 5. 更新 `handheld-ui.mk` 的 `HANDHELD_UI_IMAGES`
-6. 更新 `main.c` 的 `apps[]`
+6. 在 `src/apps/registry.inc` 增加 `APP_ENTRY(<id>)`，并在对应
+   `apps/<id>/` 中添加 descriptor
 7. 构建并检查首页深/浅色
 
 ## 体积与性能
@@ -224,3 +232,11 @@ make handheld-ui
 - `src/img_*.c`
 - `handheld-ui.mk`
 - `output/assets/gen_assets.py`（当前不在包内）
+
+## WiFi 字体
+
+`tools/gen-wifi-fonts.py --converter /path/to/lv_font_conv.js` 可重建静态文字子集及
+18px 2bpp CJK 回退字体。字体源在 `output/assets/fonts`，保留现有 MiSans 授权。
+`font_cjk_a.c` → `font_cjk_b.c` 串联，各自 bitmap 小于 1MiB，兼容
+`LV_FONT_FMT_TXT_LARGE=0` 的 20bit 偏移。密码键盘回退到 Montserrat 14，显示 LVGL 符号。
+脚本检查单字体 bitmap 大小；新增字形后必须重新检查镜像分区余量。

@@ -1,0 +1,81 @@
+From: Buildroot <buildroot@localhost>
+Subject: [PATCH] usb: musb: sunxi: end the gadget session before OS handoff
+
+The suniv board probes the gadget from misc_init_r, even when DFU is
+skipped. Legacy gadget unregister and board_usb_cleanup do not stop
+the controller. Request OS-preparation removal and end the session
+before the existing remove path resets the PHY and disables clocks.
+Handle both a started gadget and a controller which was only probed.
+Print readbacks before clocks are disabled to verify the handoff.
+
+---
+diff --git a/drivers/usb/musb-new/sunxi.c b/drivers/usb/musb-new/sunxi.c
+--- a/drivers/usb/musb-new/sunxi.c
++++ b/drivers/usb/musb-new/sunxi.c
+@@ -268,6 +268,19 @@
+ 	return 0;
+ }
+ 
++/* Also needed when probe initialized the PHY but no gadget was started. */
++static void sunxi_musb_end_session(struct musb *musb)
++{
++	u8 power, devctl;
++
++	power = musb_readb(musb->mregs, MUSB_POWER);
++	musb_writeb(musb->mregs, MUSB_POWER, power & ~MUSB_POWER_SOFTCONN);
++	devctl = musb_readb(musb->mregs, MUSB_DEVCTL);
++	musb_writeb(musb->mregs, MUSB_DEVCTL, devctl & ~MUSB_DEVCTL_SESSION);
++	USBC_ForceVbusValidToLow(musb->mregs);
++	mdelay(200); /* Let the old peripheral session end before resetting. */
++}
++
+ static void sunxi_musb_disable(struct musb *musb)
+ {
+ 	struct sunxi_glue *glue = to_sunxi_glue(musb->controller);
+@@ -286,8 +299,7 @@
+ 		}
+ 	}
+ 
+-	USBC_ForceVbusValidToLow(musb->mregs);
+-	mdelay(200); /* Wait for the current session to timeout */
++	sunxi_musb_end_session(musb);
+ 
+ 	enabled = false;
+ }
+@@ -506,8 +518,26 @@
+ {
+ 	struct sunxi_glue *glue = dev_get_priv(dev);
+ 	struct musb_host_data *host = &glue->mdata;
+-
+-	musb_stop(host->host);
++	struct musb *musb = host->host;
++
++	printf("USB handoff: before POWER=%02x DEVCTL=%02x ISCR=%08x\n",
++	       musb_readb(musb->mregs, MUSB_POWER),
++	       musb_readb(musb->mregs, MUSB_DEVCTL),
++	       musb_readl(musb->mregs, USBC_REG_o_ISCR));
++	if (enabled) {
++		sunxi_musb_disable(musb);
++		if (enabled)
++			return -EIO;
++	} else {
++		sunxi_musb_end_session(musb);
++	}
++	/* Read back while the controller clock is still running. */
++	printf("USB handoff: quiesced POWER=%02x DEVCTL=%02x ISCR=%08x\n",
++	       musb_readb(musb->mregs, MUSB_POWER),
++	       musb_readb(musb->mregs, MUSB_DEVCTL),
++	       musb_readl(musb->mregs, USBC_REG_o_ISCR));
++
++	musb_stop(musb);
+ 	free(host->host);
+ 	host->host = NULL;
+ 
+@@ -548,6 +578,7 @@
+ 	.of_match	= sunxi_musb_ids,
+ 	.probe		= musb_usb_probe,
+ 	.remove		= musb_usb_remove,
++	.flags		= DM_FLAG_OS_PREPARE,
+ #ifdef CONFIG_USB_MUSB_HOST
+ 	.ops		= &musb_usb_ops,
+ #endif

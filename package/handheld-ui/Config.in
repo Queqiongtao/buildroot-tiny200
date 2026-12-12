@@ -2,6 +2,10 @@ config BR2_PACKAGE_HANDHELD_UI
 	bool "handheld-ui"
 	depends on BR2_PACKAGE_LVGL
 	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_MMU
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_WPA_SUPPLICANT
+	select BR2_PACKAGE_WPA_SUPPLICANT_WPA_CLIENT_SO
 	select BR2_PACKAGE_TINYALSA
 	help
 	  LiuLianPi handheld UI.

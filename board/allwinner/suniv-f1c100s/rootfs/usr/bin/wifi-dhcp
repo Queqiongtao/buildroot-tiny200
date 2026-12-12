@@ -1,0 +1,20 @@
+#!/bin/sh
+# Token + lock prevent an old client's lease from surviving a network switch.
+export interface=wlan0
+if [ "$1" = deconfig ] && [ -z "${WIFI_LEASE_TOKEN:-}" ]; then
+ /usr/share/udhcpc/default.script deconfig
+ while route del default dev wlan0 2>/dev/null; do :; done
+ exit 0
+fi
+exec 9>/var/run/wifi-dhcp.lock
+flock -x 9 || exit 1
+[ "${WIFI_LEASE_TOKEN:-invalid}" = "$(cat /var/run/wifi-lease-token 2>/dev/null)" ] || exit 0
+/usr/share/udhcpc/default.script "$1" || exit $?
+case "$1" in
+ bound|renew)
+  umask 077
+  printf '%s %s\n' "$WIFI_LEASE_TOKEN" "$ip" > /var/run/wifi-lease.tmp
+  mv /var/run/wifi-lease.tmp /var/run/wifi-lease
+  ;;
+ deconfig|nak|leasefail) rm -f /var/run/wifi-lease ;;
+esac

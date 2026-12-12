@@ -2,13 +2,15 @@
 
 ## 持久化文件
 
-`handheld-ui` 自身使用两个持久化文件；WiFi 配置由系统脚本单独使用：
+`handheld-ui` 自身使用两个持久化文件；WiFi 配置由独立管理进程持久化：
 
 | 文件 | 内容 |
 | --- | --- |
-| `/root/.handheld-ui.conf` | 主题、音量 |
+| `/root/.handheld-ui.conf` | 主题、音量、按键音效和调试开关 |
+| `/var/run/handheld-volume` | 播放器退出时回传的临时音量 |
 | `/root/.hwclock` | Unix 时间戳 |
-| `/etc/wpa_supplicant.conf` | WiFi SSID/PSK |
+| `/etc/wpa_supplicant.conf` | 多个已保存 WiFi 网络（0600） |
+| `/etc/wifi-disabled` | 文件存在表示 WiFi 关闭 |
 
 没有数据库或用户数据目录。
 
@@ -19,6 +21,7 @@
 ```text
 theme=1
 volume=40
+click_sound=0
 log_master=0
 log_lvgl=1
 ```
@@ -29,6 +32,7 @@ log_lvgl=1
 | --- | --- | --- |
 | `theme` | `0` / `1` | `0` 浅色，`1` 深色 |
 | `volume` | `0..63` | 耳机音量 |
+| `click_sound` | `0` / `1` | 按键音效，默认关闭；跟随系统音量 |
 | `log_master` | `0` / `1` | 调试日志总开关，默认 `0` |
 | `log_lvgl` | `0` / `1` | LVGL 调试日志分类，默认 `1` |
 
@@ -41,19 +45,29 @@ log_lvgl=1
 - 文件不存在时使用默认值：
   - `dark_theme = 1`
   - `volume = 40`
+  - `click_sound = 0`（旧配置没有此项时也关闭）
+- `config_take_player_volume()` 随后检查 `/var/run/handheld-volume`：
+  - 存在且为 `0..63` 时覆盖 `volume`，调用 `config_save()` 并删除该文件
+  - 该文件由 `mp4play` 在 OSD 音量调整后写入，使播放中调整的音量在
+    返回 UI 后继续生效
 
 ### 保存
 
 `config_save()` 重写整个文件：
 
-```c
-fprintf(f, "theme=%d\nvolume=%d\n", dark_theme, volume);
+```text
+theme=1
+volume=40
+click_sound=0
+log_master=0
+log_lvgl=1
 ```
 
 写入时机：
 
 - 深色模式 switch 切换
 - 音量滑杆变化
+- 按键音效开关变化
 - 调试日志总开关/分类开关变化
 
 ### 重置
@@ -73,8 +87,8 @@ rm -f /root/.handheld-ui.conf
 1700000000
 ```
 
-- 启动时 `time_load()` 读取并 `settimeofday()`
-- 运行中每 60 秒 `time_save()`
+- 启动时 `platform_time_load()` 读取并 `settimeofday()`
+- 运行中每 60 秒 `platform_time_save()`
 - 正常退出时再保存一次
 
 重置：
@@ -89,10 +103,13 @@ rm -f /root/.hwclock
 
 - 挂载点：`/mnt/sd`
 - 文件页通过 `statvfs("/mnt/sd")` 判断是否挂载
-- 通过 `opendir("/mnt/sd")` 读取目录
-- 最多读取 200 个条目
+- 可在 SD 卡内逐级进入目录；返回按钮在子目录中返回上一级，在根目录返回首页
+- 路径栏显示 `SD 卡 / ...`，刷新按钮重新读取当前目录
+- 使用 `lstat()` 读取，忽略符号链接、设备节点等特殊文件
+- 每次最多读取 200 个条目
 - 文件夹优先，然后按名称 `strcasecmp` 排序
-- 文件显示大小（B/KB/MB）
+- 文件显示大小（B/KB/MB）和类型：文件夹、视频、图片、音频、文档、文件
+- 文件名/路径使用 `ui_font_mi_18` + CJK fallback，避免中文方框
 
 ### 文件页状态
 
@@ -100,76 +117,44 @@ rm -f /root/.hwclock
 | --- | --- |
 | 未挂载 | “未检测到 SD 卡 / 插入 SD 卡后自动挂载” |
 | 读取失败 | “SD 卡读取失败 / 请重新插拔 SD 卡” |
-| 空目录 | “SD 卡为空 / 拷贝文件到 SD 卡后刷新” |
-| 正常 | SD 容量卡片 + 文件列表 |
+| 空目录 | “无文件 / 拷贝文件到 SD 卡后刷新” |
+| 正常 | 路径栏 + SD 容量卡片（仅根目录）+ 文件列表 |
 
 ### 当前限制
 
-- 搜索框是视觉占位，未接输入法
-- 分类胶囊“全部/图片/视频/文档/音频”是视觉占位，未过滤
-- 点击文件行没有打开/预览行为
+- 没有搜索框和分类过滤；类型只通过行内图标和副标题区分
+- 点击文件行没有打开/预览行为；只有文件夹可进入
+- 文件列表不回退到父目录以外的系统路径
 - 文件列表不支持滚动分页之外的虚拟化；最多 200 项
 
 ## WiFi
 
-### 配置文件
+设置页支持扫描、触摸输入密码、多个网络保存和忘记网络。已保存网络在重启后自动重连。
+`/etc/wpa_supplicant.conf` 仍是配置来源，启动时保留旧 network 块并补上
+`update_config=1`。新密码先在内存中认证，成功后才替换旧凭据并 SAVE_CONFIG。
+认证成功但 DHCP 失败仍保存有效凭据；保存失败另行显示。
 
-`/etc/wpa_supplicant.conf`：
+配置和临时文件权限 0600；supplicant 以 umask 077 启动并通过临时文件/rename 保存。
+关闭状态通过 `/etc/wifi-disabled` 持久化。刷 `rom` 保留 overlay，已有网络不会被空模板覆盖。
 
-```text
-ctrl_interface=/var/run/wpa_supplicant
-ap_scan=1
-
-network={
-    ssid="MyAP"
-    psk=...
-}
-```
-
-仓库只提供空模板，真实密码不提交。根文件系统通过 JFFS2 overlay 挂载，
-`/etc/wpa_supplicant.conf` 的修改会持久化到 overlay 分区。
-
-### 串口配置
+串口兼容命令：
 
 ```sh
 wifi-connect "SSID" "password"
-```
-
-开放网络：
-
-```sh
-wifi-connect "SSID"
-```
-
-`wifi-connect` 使用 `wpa_passphrase` 生成配置，`chmod 600`，然后重启
-`/etc/init.d/S98wifi`。
-
-### 状态
-
-```sh
+wifi-connect "SSID"       # 开放网络
 wifi-status
+wifi-ctl scan
+wifi-ctl off
+wifi-ctl on
+wifi-ctl forget NETWORK_ID
 ```
 
-输出示例：
+自动化程序可把密码写入 `wifi-ctl connect SSID --password-stdin -` 的标准输入。
+UI 不经过 shell，不把密码放入子进程参数或日志。旧版 `wifi-connect` 语法中，
+密码仍会出现在调用者自己的参数中；其后不会再传给子进程 argv。
+所有写操作由后台串行处理，不清空其他已存网络。
 
-```text
-state=up carrier=1 ssid=MyAP signal=-65 dBm ip=192.168.1.23
-```
-
-UI：
-
-- 状态栏 WiFi 图标：`carrier=1` 时高亮
-- 设置页 WiFi 行：`未检测到` / `未连接` / `SSID · -65 dBm` /
-  `SSID · 等待 IP`
-- 状态栏每秒读取 sysfs，设置页每 3 秒调用一次 `iw` + `getifaddrs()`
-
-### 服务
-
-```sh
-/etc/init.d/S98wifi start
-/etc/init.d/S98wifi stop
-/etc/init.d/S98wifi restart
-```
+详细状态、期限、边界和测试见 [WiFi](10-wifi.md)。
 
 ## 调试日志
 
@@ -204,7 +189,8 @@ UI：
 
 ## 音量
 
-音量不是通过 ALSA mixer API 直接设置，而是调用 `tinymix`：
+音量不是通过 ALSA mixer API 直接设置，而是由 `audio_route_set_volume()`
+调用 `tinymix`：
 
 ```sh
 tinymix set 'Headphone Playback Volume' <0..63>
@@ -215,21 +201,36 @@ tinymix set 'Headphone PA Enable' 1
 
 如果 `tinymix` 不存在或控件名称变化，音量设置会失败但 UI 不会崩溃。
 
+视频播放期间 UI 已退出，由 `mp4play` 的 OSD 音量按钮直接设置同一个
+`Headphone Playback Volume` 控件，每次 ±4。调整后写入
+`/var/run/handheld-volume`；UI 重启时 `config_take_player_volume()` 读取并
+保存到 `/root/.handheld-ui.conf`。因此播放中调整的音量不会在退出视频后
+被旧配置覆盖。
+
+按键音效通过后台线程启动系统已有的 `tinyplay`，播放内置短音，使用同一套音频路由和
+系统音量，不修改 mixer 路由。连续触摸时最多保留一个待播放请求；设备忙或播放长时间
+无响应时终止本次播放。开关关闭或音量为零时不播放，也会取消等待中的提示音。可运行
+`python3 package/handheld-ui/tests/run-click-sound.py` 验证后台任务及失败处理；实际音量、
+延迟和输出路由需要在板上验收。
+
 ## 占位功能
 
 以下项目当前只是 UI 占位，没有真实硬件接入：
 
 - 电池状态
 - 背光亮度
-- 文件搜索/分类过滤
-- 音乐/照片/视频应用
+- 文件打开/预览
+- 音乐/照片应用
 
 这些项目在设置页或状态栏中显示固定文本/图标。
 
 ## 相关文件
 
-- `src/main.c`：`config_load()`、`config_save()`、`time_load()`、`time_save()`、
-  `files_create()`、`set_volume()`、WiFi 状态读取
+- `src/config.c`：`config_load()`、`config_save()` 和配置访问器
+- `src/platform.c`：`platform_time_load()`、`platform_time_save()`
+- `src/apps/files/app_files.c`：文件页
+- `src/audio_route.c`：音量/PA
+- `src/wifi_status.c`：WiFi 状态读取
 - `board/allwinner/suniv-f1c100s/rootfs/etc/init.d/S98wifi`
 - `board/allwinner/suniv-f1c100s/rootfs/usr/bin/wifi-connect`
 - `board/allwinner/suniv-f1c100s/rootfs/usr/bin/wifi-status`

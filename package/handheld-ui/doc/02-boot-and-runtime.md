@@ -11,9 +11,15 @@ flowchart TD
     SUP --> UI["/usr/bin/handheld-ui"]
     UI --> LOOP["lv_timer_handler() 主循环"]
     UI -->|"退出/崩溃"| SUP
-    SUP -->|"1 秒后重启"| UI
+    SUP -->|"存在 session 请求"| SESSION["session-run → mp4play -o"]
+    SESSION -->|"播放器退出"| UI
+    SUP -->|"普通退出，1 秒后重启"| UI
     SUP -->|"连续失败 5 次"| STOP["停止重启"]
 ```
+
+`APP_TAKEOVER` 应用（当前是“视频”）不会在 UI 进程内全屏播放。UI 写
+`/var/run/handheld-session.req` 后正常退出；supervisor 看到请求后先启动
+`session-run`，播放器退出后再重启 UI。
 
 同一份源码见 [diagrams/boot-flow.mmd](diagrams/boot-flow.mmd)。
 
@@ -40,25 +46,15 @@ TERM trap 会负责结束子进程。
 
 文件：`board/allwinner/suniv-f1c100s/rootfs/etc/init.d/S98wifi`
 
-行为：
+`start` 后台启动 `/usr/bin/wifi-manager --daemon`，无网卡时也持续等待热插拔。
+管理进程加载 `r8188eu`，网卡出现后启动 supplicant；`-D nl80211,wext`
+兼容当前 WEXT 驱动。空配置也启动，供首次扫描使用。
 
-1. `modprobe r8188eu`
-2. 等待 `/sys/class/net/wlan0` 最多 10 秒
-3. `ifconfig wlan0 up`
-4. 如果 `/etc/wpa_supplicant.conf` 没有 `network={}`，只加载驱动并退出
-5. 有配置时启动 `/usr/sbin/wpa_supplicant -B -i wlan0 -D nl80211`
-6. `udhcpc -i wlan0 -b` 获取 DHCP 地址
-7. `stop` 时终止 `wpa_supplicant`/`udhcpc` 并 down 接口
+关联成功后才启动 DHCP；网络切换、断开和关闭时清理旧客户端、IP、路由及 DNS。
+`stop` 终止管理进程，由它结束 supplicant 和 DHCP。锁文件防止重复启动。
+开关状态保存在 `/etc/wifi-disabled`，已有网络继续使用 `/etc/wpa_supplicant.conf`。
 
-用户配置：
-
-```sh
-wifi-connect "SSID" "password"
-wifi-status
-```
-
-`S98wifi` 在 `S99ui` 之前运行，因此 UI 启动后状态栏/设置页可以读到
-`wlan0` 状态。
+连接功能与故障定位见 [WiFi](10-wifi.md)。
 
 ## ui-supervisor
 
@@ -68,9 +64,16 @@ wifi-status
 
 1. 循环启动 `/usr/bin/handheld-ui &`
 2. `wait` 子进程
-3. 任何退出（正常或崩溃）都向 `/dev/console` 和 syslog 打印
-4. 失败计数加一
-5. 1 秒后重启
+3. 如果 `/var/run/handheld-session.req` 存在，先运行 `session-run`
+   - `session-run` 校验 app/path，降低 printk 并解绑 fbcon
+   - 当前只接受 `app=video` 和 `/mnt/sd/*.mp4`（扩展名大小写不敏感）
+   - 启动 `/usr/bin/mp4play -o <path>`，播放器退出后清理请求并立即重启 UI
+   - UI 在 session 请求存在时不重新绑定 fbcon，并清空 `/dev/fb0`，避免旧
+     console 文本在 DRM 释放时被恢复
+   - `session-run` 不再在播放器退出时恢复 printk；UI 绘制完首页后恢复
+4. supervisor、UI、`session-run`、`mp4play` 的日志都写串口 `/dev/ttyS0`，
+   不再写 `/dev/console` 或 LCD；普通退出同时记 syslog
+5. 非 session 失败计数加一，1 秒后重启
 6. 连续失败达到 5 次时停止，避免无限崩溃循环
 7. 收到 `TERM`/`INT` 时杀掉当前子进程并退出
 
@@ -91,53 +94,59 @@ ui-supervisor: too many failures, stopping
 
 `main()` 位于 `main.c` 末尾，初始化顺序：
 
-1. 注册 `SIGINT`/`SIGTERM`，设置 `quit`
+1. 注册 `SIGINT`/`SIGTERM`，调用 `platform_request_exit()`
 2. `config_load()`
    - 读取 `/root/.handheld-ui.conf`
-   - 字段：`theme=0/1`、`volume=0..63`
-3. `time_load()`
+   - 字段：`theme=0/1`、`volume=0..63`、`click_sound=0/1` 和调试日志开关
+3. `platform_time_load()`
    - 读取 `/root/.hwclock`，调用 `settimeofday()`
-4. `fbcon_set_bind(0)`
-   - 解绑 framebuffer console，避免 console 输出覆盖 UI
-5. `wait_for_path("/dev/dri/card0", 5000)`
-6. `wait_for_path("/dev/input/event0", 3000)`
+4. `platform_fbcon_bind(0)` + `platform_fbdev_clear()`
+   - 解绑 framebuffer console，并把 `/dev/fb0` 清成黑色，避免 DRM 释放时
+     恢复旧 console 文本
+5. `platform_wait_for_path("/dev/dri/card0", 5000)`
+6. `platform_wait_for_path("/dev/input/event0", 3000)`
 7. `lv_init()`
-8. `lv_tick_set_cb(tick_get_cb)`
+8. `app_settings_init()`
+   - 初始化设置页的 WiFi 字体
+9. `lv_tick_set_cb(platform_tick_get)`
    - 使用 `gettimeofday()` 提供毫秒 tick
-9. 初始化 DRM：
+10. 初始化 DRM：
    - `lv_linux_drm_create()`
    - `lv_linux_drm_set_file("/dev/dri/card0", -1)`
    - 成功则 `backend = "drm"`
-10. DRM 失败时：
+11. DRM 失败时：
     - 删除 display
     - 等待 `/dev/fb0`
     - `lv_linux_fbdev_create()`
     - `lv_linux_fbdev_set_skip_unblank(true)`
     - `lv_linux_fbdev_set_file("/dev/fb0")`
     - `backend = "fbdev"`
-11. `lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0")`
-12. `set_volume(volume)`
-13. 创建 60 秒定时器 `time_save_cb`
-14. `home_screen = home_create()`
-15. `lv_screen_load(home_screen)`
-16. 打印后端信息：
+12. `lv_evdev_create(LV_INDEV_TYPE_POINTER, "/dev/input/event0")`
+13. `ui_debug_log_apply()`
+14. `audio_route_set_volume(config_volume())`
+15. 创建 60 秒定时器 `time_save_cb`
+16. `ui_nav_show_home()`
+17. `platform_printk_set(7)`：fbcon 已解绑、fb0 已清黑，恢复内核日志级别
+18. 打印后端信息：
 
 ```text
 handheld-ui: 1024x600, drm, evdev /dev/input/event0
 ```
 
-17. 主循环：
+19. 主循环：
 
 ```c
-while (!quit) {
+while (!platform_exit_requested()) {
     lv_timer_handler();
     usleep(5000);
 }
 ```
 
-18. 退出时：
-    - `time_save()`
-    - `fbcon_set_bind(1)`
+20. 退出时：
+    - `click_sound_shutdown()`
+    - `platform_time_save()`
+    - 有 session 请求：printk 降到 1，解绑 fbcon，清空 `/dev/fb0`
+    - 普通退出：`platform_fbcon_bind(1)`
     - return 0
 
 ## 主循环与定时器
@@ -244,6 +253,9 @@ ui-supervisor: handheld-ui exited rc=...
 ## 相关文件
 
 - `src/main.c`
+- `src/app_registry.c`
+- `src/apps/registry.inc`
+- `src/ui_nav.c`
 - `src/rootfs/etc/init.d/S99ui`
 - `src/rootfs/usr/bin/ui-supervisor`
 - `handheld-ui.mk`
