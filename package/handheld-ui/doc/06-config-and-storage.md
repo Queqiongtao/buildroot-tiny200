@@ -7,7 +7,7 @@
 | 文件 | 内容 |
 | --- | --- |
 | `/root/.handheld-ui.conf` | 主题、音量、按键音效和调试开关 |
-| `/var/run/handheld-volume` | 播放器退出时回传的临时音量 |
+| `/var/run/handheld-volume-pct` | 播放器退出时回传的临时音量百分比 |
 | `/root/.hwclock` | Unix 时间戳 |
 | `/etc/wpa_supplicant.conf` | 多个已保存 WiFi 网络（0600） |
 | `/etc/wifi-disabled` | 文件存在表示 WiFi 关闭 |
@@ -20,7 +20,8 @@
 
 ```text
 theme=1
-volume=40
+volume_pct=60
+volume=38
 click_sound=0
 log_master=0
 log_lvgl=1
@@ -31,7 +32,8 @@ log_lvgl=1
 | 字段 | 范围 | 说明 |
 | --- | --- | --- |
 | `theme` | `0` / `1` | `0` 浅色，`1` 深色 |
-| `volume` | `0..63` | 耳机音量 |
+| `volume_pct` | `0..100` | 耳机音量百分比（新字段） |
+| `volume` | `0..63` | 兼容旧 UI 的 Codec 原始值 |
 | `click_sound` | `0` / `1` | 按键音效，默认关闭；跟随系统音量 |
 | `log_master` | `0` / `1` | 调试日志总开关，默认 `0` |
 | `log_lvgl` | `0` / `1` | LVGL 调试日志分类，默认 `1` |
@@ -44,10 +46,14 @@ log_lvgl=1
 - 逐行 `sscanf`
 - 文件不存在时使用默认值：
   - `dark_theme = 1`
-  - `volume = 40`
+  - `volume_pct = 60`
   - `click_sound = 0`（旧配置没有此项时也关闭）
-- `config_take_player_volume()` 随后检查 `/var/run/handheld-volume`：
-  - 存在且为 `0..63` 时覆盖 `volume`，调用 `config_save()` 并删除该文件
+- 优先读取 `volume_pct`
+- 如果只有旧 `volume`，按 `(volume * 100 + 31) / 63` 迁移并立即保存
+  - 例如旧值 `40` 迁移为 `63%`，实际音量不变
+- `config_take_player_volume()` 随后检查
+  `/var/run/handheld-volume-pct`：
+  - 存在且为 `0..100` 时覆盖 `volume_pct`，调用 `config_save()` 并删除该文件
   - 该文件由 `mp4play` 在 OSD 音量调整后写入，使播放中调整的音量在
     返回 UI 后继续生效
 
@@ -57,11 +63,14 @@ log_lvgl=1
 
 ```text
 theme=1
-volume=40
+volume_pct=60
+volume=38
 click_sound=0
 log_master=0
 log_lvgl=1
 ```
+
+`volume` 字段是按 `(volume_pct * 63 + 50) / 100` 计算的兼容值。
 
 写入时机：
 
@@ -189,10 +198,12 @@ UI 不经过 shell，不把密码放入子进程参数或日志。旧版 `wifi-c
 
 ## 音量
 
-音量不是通过 ALSA mixer API 直接设置，而是由 `audio_route_set_volume()`
-调用 `tinymix`：
+用户界面的音量单位是 `0..100`，Codec 的
+`Headphone Playback Volume` 是 6-bit 的 `0..63`。`audio_route_set_volume()`
+负责转换后调用 `tinymix`：
 
 ```sh
+# percent 0..100 -> hw = (percent * 63 + 50) / 100
 tinymix set 'Headphone Playback Volume' <0..63>
 tinymix set 'Headphone PA Enable' 1
 ```
@@ -202,10 +213,10 @@ tinymix set 'Headphone PA Enable' 1
 如果 `tinymix` 不存在或控件名称变化，音量设置会失败但 UI 不会崩溃。
 
 视频播放期间 UI 已退出，由 `mp4play` 的 OSD 音量按钮直接设置同一个
-`Headphone Playback Volume` 控件，每次 ±4。调整后写入
-`/var/run/handheld-volume`；UI 重启时 `config_take_player_volume()` 读取并
-保存到 `/root/.handheld-ui.conf`。因此播放中调整的音量不会在退出视频后
-被旧配置覆盖。
+`Headphone Playback Volume` 控件，每次 ±5%。调整后把百分比写入
+`/var/run/handheld-volume-pct`；UI 重启时
+`config_take_player_volume()` 读取并保存到 `/root/.handheld-ui.conf`。
+因此播放中调整的音量不会在退出视频后被旧配置覆盖。
 
 按键音效通过后台线程启动系统已有的 `tinyplay`，播放内置短音，使用同一套音频路由和
 系统音量，不修改 mixer 路由。连续触摸时最多保留一个待播放请求；设备忙或播放长时间

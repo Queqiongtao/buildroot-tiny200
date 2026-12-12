@@ -842,15 +842,33 @@ static void audio_close(struct audio_player *ap)
 /* Player volume                                                       */
 /* ------------------------------------------------------------------ */
 
-#define VOLUME_RUNTIME_PATH "/var/run/handheld-volume"
+#define VOLUME_RUNTIME_PATH "/var/run/handheld-volume-pct"
 #define VOLUME_MIN 0
-#define VOLUME_MAX 63
-#define VOLUME_STEP 4
-#define VOLUME_DEFAULT 40
+#define VOLUME_MAX 100
+#define VOLUME_STEP 5
+#define VOLUME_DEFAULT 60
 
 static struct mixer *user_mixer;
 static struct mixer_ctl *user_volume;
 static int user_volume_value = VOLUME_DEFAULT;
+
+static int volume_hw_to_pct(int hw)
+{
+	if (hw < 0)
+		hw = 0;
+	if (hw > 63)
+		hw = 63;
+	return (hw * 100 + 31) / 63;
+}
+
+static int volume_pct_to_hw(int percent)
+{
+	if (percent < VOLUME_MIN)
+		percent = VOLUME_MIN;
+	if (percent > VOLUME_MAX)
+		percent = VOLUME_MAX;
+	return (percent * 63 + 50) / 100;
+}
 
 static void user_volume_save(void)
 {
@@ -880,8 +898,10 @@ static void user_volume_init(void)
 		return;
 	}
 	value = mixer_ctl_get_value(c, 0);
-	if (value < VOLUME_MIN || value > VOLUME_MAX)
+	if (value < 0 || value > 63)
 		value = VOLUME_DEFAULT;
+	else
+		value = volume_hw_to_pct(value);
 	user_volume = c;
 	user_volume_value = value;
 	printf("audio: user volume %d/%d\n", value, VOLUME_MAX);
@@ -891,6 +911,7 @@ static void user_volume_step(int delta)
 {
 	unsigned int i, n;
 	int value;
+	int hw;
 
 	if (!user_volume)
 		return;
@@ -899,10 +920,11 @@ static void user_volume_step(int delta)
 		value = VOLUME_MIN;
 	if (value > VOLUME_MAX)
 		value = VOLUME_MAX;
+	hw = volume_pct_to_hw(value);
 	n = mixer_ctl_get_num_values(user_volume);
 	for (i = 0; i < n; i++) {
-		if (mixer_ctl_set_value(user_volume, i, value) < 0) {
-			fprintf(stderr, "audio: cannot set volume %d: %s\n",
+		if (mixer_ctl_set_value(user_volume, i, hw) < 0) {
+			fprintf(stderr, "audio: cannot set volume %d%%: %s\n",
 				value, strerror(errno));
 			return;
 		}

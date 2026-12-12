@@ -10,11 +10,11 @@
 #include "platform.h"
 
 #ifndef PLAYER_VOLUME_PATH
-#define PLAYER_VOLUME_PATH "/var/run/handheld-volume"
+#define PLAYER_VOLUME_PATH "/var/run/handheld-volume-pct"
 #endif
 
 static bool dark_theme = true;
-static int volume = 40;
+static int volume = 60;
 static bool click_sound_enabled;
 static bool debug_master;
 static bool debug_lvgl = true;
@@ -34,12 +34,30 @@ int config_volume(void)
 	return volume;
 }
 
+static int volume_from_hw(int hw)
+{
+	if (hw < 0)
+		hw = 0;
+	if (hw > 63)
+		hw = 63;
+	return (hw * 100 + 31) / 63;
+}
+
+static int volume_to_hw(int percent)
+{
+	if (percent < 0)
+		percent = 0;
+	if (percent > 100)
+		percent = 100;
+	return (percent * 63 + 50) / 100;
+}
+
 void config_set_volume(int value)
 {
 	if (value < 0)
 		value = 0;
-	if (value > 63)
-		value = 63;
+	if (value > 100)
+		value = 100;
 	volume = value;
 }
 
@@ -77,6 +95,9 @@ void config_load(void)
 {
 	FILE *f = fopen(HANDHELD_CONFIG_PATH, "r");
 	char line[128];
+	int percent = -1;
+	int old_hw = -1;
+	bool migrated = false;
 
 	if (!f)
 		return;
@@ -86,8 +107,10 @@ void config_load(void)
 
 		if (sscanf(line, "theme=%d", &v) == 1)
 			dark_theme = v != 0;
+		else if (sscanf(line, "volume_pct=%d", &v) == 1)
+			percent = v;
 		else if (sscanf(line, "volume=%d", &v) == 1)
-			volume = v;
+			old_hw = v;
 		else if (sscanf(line, "click_sound=%d", &v) == 1)
 			click_sound_enabled = v != 0;
 		else if (sscanf(line, "log_master=%d", &v) == 1)
@@ -96,6 +119,16 @@ void config_load(void)
 			debug_lvgl = v != 0;
 	}
 	fclose(f);
+
+	if (percent >= 0) {
+		config_set_volume(percent);
+	} else if (old_hw >= 0) {
+		/* Old config stored the 6-bit codec value. */
+		config_set_volume(volume_from_hw(old_hw));
+		migrated = true;
+	}
+	if (migrated)
+		config_save();
 }
 
 void config_save(void)
@@ -105,9 +138,10 @@ void config_save(void)
 	if (!f)
 		return;
 	fprintf(f,
-		"theme=%d\nvolume=%d\nclick_sound=%d\nlog_master=%d\nlog_lvgl=%d\n",
-		dark_theme ? 1 : 0, volume, click_sound_enabled ? 1 : 0,
-		debug_master ? 1 : 0, debug_lvgl ? 1 : 0);
+		"theme=%d\nvolume_pct=%d\nvolume=%d\nclick_sound=%d\nlog_master=%d\nlog_lvgl=%d\n",
+		dark_theme ? 1 : 0, volume, volume_to_hw(volume),
+		click_sound_enabled ? 1 : 0, debug_master ? 1 : 0,
+		debug_lvgl ? 1 : 0);
 	fclose(f);
 }
 
@@ -119,7 +153,7 @@ bool config_take_player_volume(void)
 	if (!f)
 		return false;
 	if (fscanf(f, "%d", &value) == 1 &&
-	    value >= 0 && value <= 63) {
+	    value >= 0 && value <= 100) {
 		config_set_volume(value);
 		config_save();
 	}

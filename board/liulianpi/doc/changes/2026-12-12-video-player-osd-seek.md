@@ -210,10 +210,10 @@ display: released seek-hold fb 60
 
 视频 OSD 右侧增加音量减/音量加两个圆形按钮：
 
-- 每次调整 4 级，范围 `0..63`
-- 调整后音量按钮上方短暂显示当前数值 1.5 秒
+- 每次调整 5%，范围 `0..100`
+- 调整后音量按钮上方短暂显示当前百分比 1.5 秒
 - `mp4play` 使用独立 mixer handle 实时设置
-  `Headphone Playback Volume`，不覆盖 UI 设置
+  `Headphone Playback Volume`（内部换算为 0..63），不覆盖 UI 设置
 - 音量动作由 `osd_poll_action()` 消费，不会触发暂停或 seek
 - 暂停、seek、恢复播放时都保持当前音量
 - 进度条宽度从 560 缩到 460，为右侧三个按钮留空间
@@ -221,9 +221,9 @@ display: released seek-hold fb 60
 
 持久化：
 
-- 播放器每次调整后写 `/var/run/handheld-volume`
+- 播放器每次调整后写 `/var/run/handheld-volume-pct`
 - UI 下次启动时 `config_take_player_volume()` 读取该文件，更新
-  `volume=` 配置并保存，然后删除运行时文件
+  `volume_pct=` 配置并保存，然后删除运行时文件
 - 因此从视频退出后，主页/设置页显示的是播放中调整后的音量
 
 ## 修复记录：进入/退出视频时的控制台日志画面

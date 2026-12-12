@@ -97,7 +97,7 @@ ui-supervisor: too many failures, stopping
 1. 注册 `SIGINT`/`SIGTERM`，调用 `platform_request_exit()`
 2. `config_load()`
    - 读取 `/root/.handheld-ui.conf`
-   - 字段：`theme=0/1`、`volume=0..63`、`click_sound=0/1` 和调试日志开关
+   - 字段：`theme=0/1`、`volume_pct=0..100`、`volume=0..63`、`click_sound=0/1` 和调试日志开关
 3. `platform_time_load()`
    - 读取 `/root/.hwclock`，调用 `settimeofday()`
 4. `platform_fbcon_bind(0)` + `platform_fbdev_clear()`
@@ -188,12 +188,14 @@ DRM 是首选路径。fbdev 是兜底，功能和 UI 相同，但刷新路径不
 
 ```text
 theme=1
-volume=40
+volume_pct=60
+volume=38
 ```
 
 - `theme=1` 深色
 - `theme=0` 浅色
-- `volume` 范围 0..63
+- `volume_pct` 范围 0..100
+- `volume` 是兼容旧 UI 的 0..63 原始值
 
 写入时机：
 
@@ -213,14 +215,15 @@ volume=40
 
 ## 音量
 
-`set_volume()` 调用 `tinymix`：
+`set_volume()` 接收 UI 的 `0..100` 百分比，转换成 Codec 的 6-bit
+`0..63` 后调用 `tinymix`：
 
 ```sh
 tinymix set 'Headphone Playback Volume' <0..63>
 tinymix set 'Headphone PA Enable' 1
 ```
 
-音量滑杆通过 `volume_cb()` 更新 `volume`、写配置并调用 `set_volume()`。
+音量滑杆通过 `volume_cb()` 更新百分比、写配置并调用 `set_volume()`。
 
 ## 正常退出与异常退出
 

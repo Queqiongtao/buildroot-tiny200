@@ -143,20 +143,21 @@ mp4play -o /mnt/sd/test.mp4           # 带 OSD：暂停/seek/±10s/退出
 首页“视频”应用会列出 `/mnt/sd` 下顶层的 MP4。点击后 UI 退出，supervisor
 启动 `mp4play -o`；播放结束或 OSD“退出”后 UI 重启。OSD 是底部悬浮玻璃控制条：
 `-10s`、播放/暂停、`+10s`、可拖动进度条、时间、音量减/加、关闭；图标来自
-Material Symbols，时间是 MiSans 子集。音量每次调整 4 级（0..63），调整时
-在按钮上方显示数值 1.5 秒；播放器直接设置 ALSA，并把结果写入
-`/var/run/handheld-volume`；UI 重启后读取并保存，设置页和主页会显示新音量。OSD 使用两块 ARGB8888 dumb buffer 轮换，
+Material Symbols，时间是 MiSans 子集。音量每次调整 5%（0..100），调整时
+在按钮上方显示百分比 1.5 秒；播放器内部换算为 Codec 的 0..63 后设置 ALSA，
+并把百分比写入 `/var/run/handheld-volume-pct`；UI 重启后读取并保存，设置页
+和主页会显示新音量。OSD 使用两块 ARGB8888 dumb buffer 轮换，
 只画后台 buffer 再切换 plane，点击/拖动时不会写入正在扫描的 framebuffer。
 OSD 依赖 DRM overlay plane，实机可用 `modetest -M sun4i-drm` 检查。
 
-播放中点 OSD 右侧音量减/加，每次变化 4 级，按钮上方会显示 1.5 秒当前
-数值；串口同时打印：
+播放中点 OSD 右侧音量减/加，每次变化 5%，按钮上方会显示 1.5 秒当前
+百分比；串口同时打印：
 
 ```text
-audio: user volume 44/63
+audio: user volume 60/100
 ```
 
-退出播放器后进入设置页，音量滑杆应保持在 44。
+退出播放器后进入设置页，音量滑杆应保持在 60。
 
 seek 时播放器会保留当前正在显示的一帧，串口可见：
 

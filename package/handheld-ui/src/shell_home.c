@@ -51,7 +51,7 @@ static void home_update_cb(lv_timer_t *timer)
 					    theme_text2(), 0);
 	}
 
-	lv_label_set_text_fmt(ctx->volume_value, "%d", config_volume());
+	lv_label_set_text_fmt(ctx->volume_value, "%d%%", config_volume());
 }
 
 static void home_delete_cb(lv_event_t *e)
@@ -270,7 +270,7 @@ lv_obj_t *home_create(void)
 	ctx->volume_value = lv_label_create(scr);
 	lv_obj_set_style_text_font(ctx->volume_value, FONT_ZH, 0);
 	lv_obj_set_style_text_color(ctx->volume_value, theme_text2(), 0);
-	lv_label_set_text_fmt(ctx->volume_value, "%d", config_volume());
+	lv_label_set_text_fmt(ctx->volume_value, "%d%%", config_volume());
 	lv_obj_align(ctx->volume_value, LV_ALIGN_TOP_RIGHT, -48, 112);
 
 	btn = lv_button_create(scr);

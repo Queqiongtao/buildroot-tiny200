@@ -34,7 +34,7 @@ static void volume_cb(lv_event_t *e)
 	config_set_volume(v);
 	click_sound_set_volume(v);
 	config_save();
-	lv_label_set_text_fmt(label, "%d", v);
+	lv_label_set_text_fmt(label, "%d%%", v);
 	audio_route_set_volume(v);
 }
 
@@ -258,13 +258,13 @@ static lv_obj_t *app_settings_create(app_ctx_t *ctx)
 	vol_label = lv_label_create(row);
 	lv_obj_set_style_text_font(vol_label, FONT_ZH, 0);
 	lv_obj_set_style_text_color(vol_label, theme_text2(), 0);
-	lv_label_set_text_fmt(vol_label, "%d", config_volume());
+	lv_label_set_text_fmt(vol_label, "%d%%", config_volume());
 	lv_obj_align(vol_label, LV_ALIGN_RIGHT_MID, -16, -14);
 
 	slider = lv_slider_create(row);
 	lv_obj_set_pos(slider, 60, 48);
 	lv_obj_set_size(slider, 880, 20);
-	lv_slider_set_range(slider, 0, 63);
+	lv_slider_set_range(slider, 0, 100);
 	lv_slider_set_value(slider, config_volume(), LV_ANIM_OFF);
 	lv_obj_set_style_bg_color(slider, theme_glass_bottom(), LV_PART_MAIN);
 	lv_obj_set_style_bg_color(slider, theme_accent(), LV_PART_INDICATOR);

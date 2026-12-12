@@ -886,8 +886,8 @@ void video_osd_set_volume(struct video_osd *osd, int volume)
 		return;
 	if (volume < 0)
 		volume = 0;
-	if (volume > 63)
-		volume = 63;
+	if (volume > 100)
+		volume = 100;
 	osd->volume = volume;
 	osd->volume_badge = true;
 	osd->volume_us = osd_now_us();

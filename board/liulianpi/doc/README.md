@@ -45,6 +45,7 @@
 - [变更记录 2026-12-12:视频应用、OSD 控制与 seek](changes/2026-12-12-video-player-osd-seek.md)
 - [变更记录 2026-12-12:SD 卡文件浏览器](changes/2026-12-12-file-browser.md)
 - [变更记录 2026-12-12:全局字体层级与布局统一](changes/2026-12-12-typography-unification.md)
+- [变更记录 2026-12-12:音量改为 0..100 百分比](changes/2026-12-12-volume-percent.md)
 
 ## 维护约定
 
