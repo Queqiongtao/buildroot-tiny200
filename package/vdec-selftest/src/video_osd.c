@@ -30,41 +30,61 @@
 #include "osd_assets.h"
 #include "video_osd.h"
 
-#define OSD_H 120
+#define OSD_H 132
 #define OSD_BUFS 2
 #define OSD_TIMEOUT_US 3000000
+#define OSD_HIT_PAD 10
 
 #define CARD_X 32
-#define CARD_Y 14
+#define CARD_Y 16
 #define CARD_W 960
-#define CARD_H 92
+#define CARD_H 100
 #define CARD_R 28
 
 #define BTN_BACK_X 96
 #define BTN_PLAY_X 168
 #define BTN_FWD_X 240
 #define BTN_CY (CARD_Y + CARD_H / 2)
-#define BTN_BACK_R 22
-#define BTN_PLAY_R 28
-#define BTN_FWD_R 22
+#define BTN_BACK_R 28
+#define BTN_PLAY_R 32
+#define BTN_FWD_R 28
 
 #define EXIT_X 928
-#define EXIT_R 20
+#define EXIT_R 28
 
 #define VOL_DOWN_X 800
-#define VOL_UP_X 852
-#define VOL_R 18
-#define VOL_BADGE_X 790
-#define VOL_BADGE_Y (CARD_Y + 2)
+#define VOL_UP_X 864
+#define VOL_R 28
+#define VOL_BADGE_X 796
+#define VOL_BADGE_Y (CARD_Y - 4)
 #define VOL_BADGE_W 72
 #define VOL_BADGE_H 24
 #define VOL_BADGE_US 1500000
 
 #define PROGRESS_X 300
-#define PROGRESS_Y (CARD_Y + 54)
+#define PROGRESS_Y (CARD_Y + 58)
 #define PROGRESS_W 460
 #define TIME_X 300
 #define TIME_Y (CARD_Y + 8)
+
+#if BTN_PLAY_X + BTN_PLAY_R >= PROGRESS_X
+#error "OSD play button overlaps the progress area"
+#endif
+#if VOL_DOWN_X - VOL_R <= PROGRESS_X + PROGRESS_W
+#error "OSD volume button overlaps the progress bar"
+#endif
+#if EXIT_X + EXIT_R >= CARD_X + CARD_W
+#error "OSD close button falls outside the card"
+#endif
+#if BTN_CY + BTN_PLAY_R >= CARD_Y + CARD_H
+#error "OSD play button falls outside the card"
+#endif
+#if VOL_BADGE_Y + VOL_BADGE_H > BTN_CY - VOL_R
+#error "OSD volume badge overlaps the volume button"
+#endif
+#if CARD_Y + CARD_H + 8 > OSD_H
+#error "OSD card shadow falls outside the overlay"
+#endif
 
 #define CARD_TOP   0xe61b202b
 #define CARD_BOTTOM 0xe610131a
@@ -506,32 +526,32 @@ static void osd_render_foreground(struct video_osd *osd, int64_t shown,
 	circle_button(osd, BTN_BACK_X, cy, BTN_BACK_R,
 		      osd->pressed_button == 1 ? BTN_PRESS : BTN,
 		      osd->pressed_button == 1);
-	blit_icon(osd, osd_icon_replay10, BTN_BACK_X, cy, 30);
+	blit_icon(osd, osd_icon_replay10, BTN_BACK_X, cy, 36);
 
 	circle_button(osd, BTN_PLAY_X, cy, BTN_PLAY_R,
 		      osd->pressed_button == 2 ? ACCENT_HI : ACCENT, false);
 	blit_icon(osd, osd->paused ? osd_icon_play : osd_icon_pause,
-		  BTN_PLAY_X, cy, 36);
+		  BTN_PLAY_X, cy, 44);
 
 	circle_button(osd, BTN_FWD_X, cy, BTN_FWD_R,
 		      osd->pressed_button == 3 ? BTN_PRESS : BTN,
 		      osd->pressed_button == 3);
-	blit_icon(osd, osd_icon_forward10, BTN_FWD_X, cy, 30);
+	blit_icon(osd, osd_icon_forward10, BTN_FWD_X, cy, 36);
 
 	circle_button(osd, VOL_DOWN_X, cy, VOL_R,
 		      osd->pressed_button == 5 ? BTN_PRESS : BTN,
 		      osd->pressed_button == 5);
-	blit_icon(osd, osd_icon_volume_down, VOL_DOWN_X, cy, 26);
+	blit_icon(osd, osd_icon_volume_down, VOL_DOWN_X, cy, 32);
 
 	circle_button(osd, VOL_UP_X, cy, VOL_R,
 		      osd->pressed_button == 6 ? BTN_PRESS : BTN,
 		      osd->pressed_button == 6);
-	blit_icon(osd, osd_icon_volume_up, VOL_UP_X, cy, 26);
+	blit_icon(osd, osd_icon_volume_up, VOL_UP_X, cy, 32);
 
 	circle_button(osd, EXIT_X, cy, EXIT_R,
 		      osd->pressed_button == 4 ? BTN_PRESS : BTN,
 		      osd->pressed_button == 4);
-	blit_icon(osd, osd_icon_close, EXIT_X, cy, 24);
+	blit_icon(osd, osd_icon_close, EXIT_X, cy, 30);
 
 	draw_progress(osd, shown, duration);
 	draw_volume_badge(osd);
@@ -914,35 +934,41 @@ void video_osd_hide(struct video_osd *osd)
 		(void)osd_hide_plane(osd);
 }
 
-static int osd_hit_circle_pad(int x, int y, int cx, int cy, int r, int pad)
+static int osd_hit_distance(int x, int y, int cx, int cy, int r)
 {
 	int dx = x - cx;
 	int dy = y - cy;
-	int hit = r + pad;
+	int hit = r + OSD_HIT_PAD;
+	int d2 = dx * dx + dy * dy;
 
-	return dx * dx + dy * dy <= hit * hit;
-}
-
-static int osd_hit_circle(int x, int y, int cx, int cy, int r)
-{
-	return osd_hit_circle_pad(x, y, cx, cy, r, 10);
+	return d2 <= hit * hit ? d2 : -1;
 }
 
 static int osd_button_at(int x, int y)
 {
-	if (osd_hit_circle(x, y, BTN_BACK_X, BTN_CY, BTN_BACK_R))
-		return 1;
-	if (osd_hit_circle(x, y, BTN_PLAY_X, BTN_CY, BTN_PLAY_R))
-		return 2;
-	if (osd_hit_circle(x, y, BTN_FWD_X, BTN_CY, BTN_FWD_R))
-		return 3;
-	if (osd_hit_circle(x, y, EXIT_X, BTN_CY, EXIT_R))
-		return 4;
-	if (osd_hit_circle_pad(x, y, VOL_DOWN_X, BTN_CY, VOL_R, 5))
-		return 5;
-	if (osd_hit_circle_pad(x, y, VOL_UP_X, BTN_CY, VOL_R, 5))
-		return 6;
-	return 0;
+	int best = 0;
+	int best_d2 = 0x7fffffff;
+	int d2;
+
+#define OSD_TRY_BUTTON(id, cx, cy, r)			\
+	do {						\
+		d2 = osd_hit_distance(x, y, cx, cy, r);	\
+		if (d2 >= 0 && d2 < best_d2) {		\
+			best = id;			\
+			best_d2 = d2;			\
+		}					\
+	} while (0)
+
+	OSD_TRY_BUTTON(1, BTN_BACK_X, BTN_CY, BTN_BACK_R);
+	OSD_TRY_BUTTON(2, BTN_PLAY_X, BTN_CY, BTN_PLAY_R);
+	OSD_TRY_BUTTON(3, BTN_FWD_X, BTN_CY, BTN_FWD_R);
+	OSD_TRY_BUTTON(4, EXIT_X, BTN_CY, EXIT_R);
+	OSD_TRY_BUTTON(5, VOL_DOWN_X, BTN_CY, VOL_R);
+	OSD_TRY_BUTTON(6, VOL_UP_X, BTN_CY, VOL_R);
+
+#undef OSD_TRY_BUTTON
+
+	return best;
 }
 
 static int osd_progress_at(int x, int y)

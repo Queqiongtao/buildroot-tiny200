@@ -46,6 +46,8 @@
 - [变更记录 2026-12-12:SD 卡文件浏览器](changes/2026-12-12-file-browser.md)
 - [变更记录 2026-12-12:全局字体层级与布局统一](changes/2026-12-12-typography-unification.md)
 - [变更记录 2026-12-12:音量改为 0..100 百分比](changes/2026-12-12-volume-percent.md)
+- [变更记录 2026-12-12:首页移除顶部时钟/设备状态区域](changes/2026-12-12-home-remove-top-widget.md)
+- [变更记录 2026-12-13:放大视频 OSD 按钮与触摸热区](changes/2026-12-13-video-osd-buttons.md)
 
 ## 维护约定
 
