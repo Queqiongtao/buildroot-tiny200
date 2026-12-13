@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#include "app.h"
 #include "apps/settings/app_settings.h"
 #include "audio_route.h"
 #include "click-input.h"
@@ -60,6 +61,7 @@ int main(void)
 	signal(SIGTERM, on_signal);
 
 	config_load();
+	app_order_init(config_app_order());
 	/* Pick up an in-player volume change made before the UI restarted. */
 	config_take_player_volume();
 	click_sound_init();

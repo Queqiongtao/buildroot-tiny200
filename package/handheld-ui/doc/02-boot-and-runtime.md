@@ -97,7 +97,9 @@ ui-supervisor: too many failures, stopping
 1. 注册 `SIGINT`/`SIGTERM`，调用 `platform_request_exit()`
 2. `config_load()`
    - 读取 `/root/.handheld-ui.conf`
-   - 字段：`theme=0/1`、`volume_pct=0..100`、`volume=0..63`、`click_sound=0/1` 和调试日志开关
+   - 字段：`theme=0/1`、`volume_pct=0..100`、`volume=0..63`、
+     `app_order`、`click_sound=0/1` 和调试日志开关
+   - 调用 `app_order_init(config_app_order())` 恢复首页图标顺序
 3. `platform_time_load()`
    - 读取 `/root/.hwclock`，调用 `settimeofday()`
 4. `platform_fbcon_bind(0)` + `platform_fbdev_clear()`
@@ -190,17 +192,20 @@ DRM 是首选路径。fbdev 是兜底，功能和 UI 相同，但刷新路径不
 theme=1
 volume_pct=60
 volume=38
+app_order=settings,files,clock,calculator,about,music,photos,video
 ```
 
 - `theme=1` 深色
 - `theme=0` 浅色
 - `volume_pct` 范围 0..100
 - `volume` 是兼容旧 UI 的 0..63 原始值
+- `app_order` 是首页图标的逗号分隔 App ID 顺序
 
 写入时机：
 
 - 主题 switch 改变
 - 音量滑杆改变
+- 首页长按拖动图标排序
 - 程序正常退出时保存时间，不重复保存配置
 
 ### `/root/.hwclock`

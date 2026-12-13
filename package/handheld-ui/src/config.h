@@ -18,6 +18,9 @@ void config_set_debug_master(bool enabled);
 bool config_debug_lvgl(void);
 void config_set_debug_lvgl(bool enabled);
 
+const char *config_app_order(void);
+void config_set_app_order(const char *order);
+
 void config_load(void);
 void config_save(void);
 bool config_take_player_volume(void);

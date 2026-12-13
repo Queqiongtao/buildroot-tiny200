@@ -31,7 +31,7 @@ package/handheld-ui/
 └── src/
     ├── main.c                 # 组合根：显示/输入/主循环
     ├── app.h                  # 应用契约
-    ├── app_registry.c         # 图标注册表
+    ├── app_registry.c         # 图标注册表与用户顺序
     ├── app_activate.c         # 页面/服务/接管策略
     ├── shell_home.c           # 首页
     ├── ui_common.c/.h         # 共享控件、状态栏

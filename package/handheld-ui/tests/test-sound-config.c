@@ -33,6 +33,7 @@ int main(void)
 	assert(config_click_sound());
 	assert(config_debug_master());
 	assert(!config_debug_lvgl());
+	assert(!strcmp(config_app_order(), ""));
 
 	/* Migration must persist the new percentage key and keep 27/63. */
 	f = fopen(test_config_path, "r");
@@ -92,6 +93,13 @@ int main(void)
 	assert(config_volume() == 100);
 	config_set_volume(-1);
 	assert(config_volume() == 0);
+
+	/* Home-screen order is stored as a comma-separated ID list. */
+	config_set_app_order("files,settings,clock");
+	config_save();
+	config_set_app_order("");
+	config_load();
+	assert(!strcmp(config_app_order(), "files,settings,clock"));
 
 	/* 0..100 UI percent <-> 0..63 codec register. */
 	assert(volume_to_hw(0) == 0);

@@ -4,6 +4,7 @@
  */
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "config.h"
@@ -18,6 +19,7 @@ static int volume = 60;
 static bool click_sound_enabled;
 static bool debug_master;
 static bool debug_lvgl = true;
+static char app_order[128];
 
 bool config_dark_theme(void)
 {
@@ -91,6 +93,16 @@ void config_set_debug_lvgl(bool enabled)
 	debug_lvgl = enabled;
 }
 
+const char *config_app_order(void)
+{
+	return app_order;
+}
+
+void config_set_app_order(const char *order)
+{
+	snprintf(app_order, sizeof(app_order), "%s", order ? order : "");
+}
+
 void config_load(void)
 {
 	FILE *f = fopen(HANDHELD_CONFIG_PATH, "r");
@@ -111,7 +123,12 @@ void config_load(void)
 			percent = v;
 		else if (sscanf(line, "volume=%d", &v) == 1)
 			old_hw = v;
-		else if (sscanf(line, "click_sound=%d", &v) == 1)
+		else if (!strncmp(line, "app_order=", 10)) {
+			char *order = line + 10;
+
+			order[strcspn(order, "\r\n")] = '\0';
+			config_set_app_order(order);
+		} else if (sscanf(line, "click_sound=%d", &v) == 1)
 			click_sound_enabled = v != 0;
 		else if (sscanf(line, "log_master=%d", &v) == 1)
 			debug_master = v != 0;
@@ -138,8 +155,9 @@ void config_save(void)
 	if (!f)
 		return;
 	fprintf(f,
-		"theme=%d\nvolume_pct=%d\nvolume=%d\nclick_sound=%d\nlog_master=%d\nlog_lvgl=%d\n",
-		dark_theme ? 1 : 0, volume, volume_to_hw(volume),
+		"theme=%d\nvolume_pct=%d\nvolume=%d\napp_order=%s\n"
+		"click_sound=%d\nlog_master=%d\nlog_lvgl=%d\n",
+		dark_theme ? 1 : 0, volume, volume_to_hw(volume), app_order,
 		click_sound_enabled ? 1 : 0, debug_master ? 1 : 0,
 		debug_lvgl ? 1 : 0);
 	fclose(f);

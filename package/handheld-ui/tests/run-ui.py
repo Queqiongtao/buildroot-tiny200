@@ -19,6 +19,9 @@ subprocess.run([str(out/'test-ui')],cwd=out,check=True)
 # Compile the production config functions with an isolated test path.
 subprocess.run(['cc',*flags,'-I'+str(lv/'include'),'-Wno-implicit-function-declaration','-Wno-int-conversion','-Wno-deprecated-declarations',str(pathlib.Path(__file__).with_name('test-sound-config.c')),str(next((out/'lvgl').rglob('liblvgl.a'))),'-Wl,--gc-sections','-lm','-lpthread','-o',str(out/'test-sound-config')],check=True)
 subprocess.run([str(out/'test-sound-config')],cwd=out,check=True)
+# Exercise the home-screen order parser without linking the app pages.
+subprocess.run(['cc',*flags,'-I'+str(lv/'include'),str(pathlib.Path(__file__).with_name('test-app-order.c')),'-o',str(out/'test-app-order')],check=True)
+subprocess.run([str(out/'test-app-order')],cwd=out,check=True)
 try:
     from PIL import Image
     for f in out.glob('*.ppm'):Image.open(f).save(f.with_suffix('.png'))

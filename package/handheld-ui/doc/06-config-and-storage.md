@@ -22,6 +22,7 @@
 theme=1
 volume_pct=60
 volume=38
+app_order=settings,files,clock,calculator,about,music,photos,video
 click_sound=0
 log_master=0
 log_lvgl=1
@@ -34,6 +35,7 @@ log_lvgl=1
 | `theme` | `0` / `1` | `0` 浅色，`1` 深色 |
 | `volume_pct` | `0..100` | 耳机音量百分比（新字段） |
 | `volume` | `0..63` | 兼容旧 UI 的 Codec 原始值 |
+| `app_order` | 逗号分隔的 App ID | 首页图标顺序；缺失项自动补齐 |
 | `click_sound` | `0` / `1` | 按键音效，默认关闭；跟随系统音量 |
 | `log_master` | `0` / `1` | 调试日志总开关，默认 `0` |
 | `log_lvgl` | `0` / `1` | LVGL 调试日志分类，默认 `1` |
@@ -43,11 +45,16 @@ log_lvgl=1
 `config_load()`：
 
 - 使用 `fopen("/root/.handheld-ui.conf", "r")`
-- 逐行 `sscanf`
+- 逐行解析
 - 文件不存在时使用默认值：
   - `dark_theme = 1`
   - `volume_pct = 60`
+  - `app_order` 使用注册表默认顺序
   - `click_sound = 0`（旧配置没有此项时也关闭）
+- `app_order` 解析规则：
+  - 未知 App ID 和重复 ID 忽略
+  - 配置缺少的 App 按注册表顺序追加到末尾
+  - 空值或旧配置没有该字段时使用默认顺序
 - 优先读取 `volume_pct`
 - 如果只有旧 `volume`，按 `(volume * 100 + 31) / 63` 迁移并立即保存
   - 例如旧值 `40` 迁移为 `63%`，实际音量不变
@@ -65,6 +72,7 @@ log_lvgl=1
 theme=1
 volume_pct=60
 volume=38
+app_order=settings,files,clock,calculator,about,music,photos,video
 click_sound=0
 log_master=0
 log_lvgl=1
@@ -76,6 +84,7 @@ log_lvgl=1
 
 - 深色模式 switch 切换
 - 音量滑杆变化
+- 首页长按拖动图标排序
 - 按键音效开关变化
 - 调试日志总开关/分类开关变化
 

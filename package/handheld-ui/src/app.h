@@ -7,6 +7,9 @@
 #ifndef HANDHELD_APP_H
 #define HANDHELD_APP_H
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <lvgl/lvgl.h>
 
 struct ui_host;
@@ -36,6 +39,11 @@ typedef struct app_desc {
 int app_count(void);
 const app_desc_t *app_at(int index);
 const app_desc_t *app_find(const char *id);
+
+/* Runtime home-screen order, persisted as a comma-separated ID list. */
+void app_order_init(const char *csv);
+bool app_order_move(int from, int to);
+void app_order_to_csv(char *buf, size_t size);
 
 /* Open a page, or start a takeover engine. Returns 0 on success. */
 int app_activate(const app_desc_t *app, const char *arg);
