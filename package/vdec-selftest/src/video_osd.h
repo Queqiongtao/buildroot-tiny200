@@ -11,8 +11,7 @@ enum video_osd_action {
 	VIDEO_OSD_EXIT,
 	VIDEO_OSD_TOGGLE_PAUSE,
 	VIDEO_OSD_SEEK,
-	VIDEO_OSD_VOLUME_DOWN,
-	VIDEO_OSD_VOLUME_UP,
+	VIDEO_OSD_VOLUME,
 };
 
 struct video_osd *video_osd_open(int drm_fd, uint32_t crtc_id,
@@ -24,6 +23,7 @@ void video_osd_set_duration(struct video_osd *osd, int64_t duration_us);
 void video_osd_set_position(struct video_osd *osd, int64_t position_us);
 void video_osd_set_paused(struct video_osd *osd, int paused);
 void video_osd_set_volume(struct video_osd *osd, int volume);
+int video_osd_get_volume(struct video_osd *osd);
 void video_osd_show(struct video_osd *osd);
 void video_osd_hide(struct video_osd *osd);
 

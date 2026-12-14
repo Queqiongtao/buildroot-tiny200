@@ -49,6 +49,9 @@
 - [变更记录 2026-12-12:首页移除顶部时钟/设备状态区域](changes/2026-12-12-home-remove-top-widget.md)
 - [变更记录 2026-12-13:放大视频 OSD 按钮与触摸热区](changes/2026-12-13-video-osd-buttons.md)
 - [变更记录 2026-12-13:首页图标长按拖动排序](changes/2026-12-13-home-icon-drag-order.md)
+- [变更记录 2026-12-13:修复 seek 时 capture buffer 不足退出](changes/2026-12-13-seek-capture-buffer-shortfall.md)
+- [变更记录 2026-12-14:视频音量改为左侧上下滑动](changes/2026-12-14-video-volume-gesture.md)
+- [变更记录 2026-12-14:暂停状态下 seek 保持暂停](changes/2026-12-14-paused-seek.md)
 
 ## 维护约定
 

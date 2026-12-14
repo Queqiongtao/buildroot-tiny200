@@ -52,14 +52,18 @@
 #define EXIT_X 928
 #define EXIT_R 28
 
-#define VOL_DOWN_X 800
-#define VOL_UP_X 864
-#define VOL_R 28
-#define VOL_BADGE_X 796
-#define VOL_BADGE_Y (CARD_Y - 4)
-#define VOL_BADGE_W 72
-#define VOL_BADGE_H 24
-#define VOL_BADGE_US 1500000
+#define VOL_PANEL_X 8
+#define VOL_PANEL_Y 6
+#define VOL_PANEL_W 96
+#define VOL_PANEL_H 120
+#define VOL_PANEL_R 18
+#define VOL_TRACK_X 24
+#define VOL_TRACK_Y (VOL_PANEL_Y + 20)
+#define VOL_TRACK_W 6
+#define VOL_TRACK_H 80
+#define VOLUME_INDICATOR_US 1500000
+#define VOLUME_EDGE_W 60
+#define VOLUME_SWIPE_PCT 70
 
 #define PROGRESS_X 300
 #define PROGRESS_Y (CARD_Y + 58)
@@ -70,17 +74,17 @@
 #if BTN_PLAY_X + BTN_PLAY_R >= PROGRESS_X
 #error "OSD play button overlaps the progress area"
 #endif
-#if VOL_DOWN_X - VOL_R <= PROGRESS_X + PROGRESS_W
-#error "OSD volume button overlaps the progress bar"
-#endif
 #if EXIT_X + EXIT_R >= CARD_X + CARD_W
 #error "OSD close button falls outside the card"
 #endif
 #if BTN_CY + BTN_PLAY_R >= CARD_Y + CARD_H
 #error "OSD play button falls outside the card"
 #endif
-#if VOL_BADGE_Y + VOL_BADGE_H > BTN_CY - VOL_R
-#error "OSD volume badge overlaps the volume button"
+#if VOL_PANEL_Y + VOL_PANEL_H > OSD_H
+#error "OSD volume panel falls outside the overlay"
+#endif
+#if VOL_TRACK_Y + VOL_TRACK_H > VOL_PANEL_Y + VOL_PANEL_H
+#error "OSD volume track falls outside the panel"
 #endif
 #if CARD_Y + CARD_H + 8 > OSD_H
 #error "OSD card shadow falls outside the overlay"
@@ -134,7 +138,12 @@ struct video_osd {
 	int last_x;
 	int last_y;
 	int volume;
-	bool volume_badge;
+	bool volume_gesture;
+	bool volume_only;
+	bool volume_restore_osd;
+	bool gesture_moved;
+	int gesture_start_y;
+	int gesture_start_volume;
 	int64_t volume_us;
 	int64_t duration_us;
 	int64_t position_us;
@@ -494,24 +503,39 @@ static void osd_render_card(struct video_osd *osd)
 			    CARD_TOP, CARD_BOTTOM);
 }
 
-static void draw_volume_badge(struct video_osd *osd)
+static void draw_volume_panel(struct video_osd *osd)
 {
 	char value[8];
 	int width;
 	int x;
+	int fill;
+	int knob_y;
+	int volume = osd->volume < 0 ? 0 : osd->volume;
 
-	if (!osd->volume_badge || osd->volume < 0)
-		return;
-	snprintf(value, sizeof(value), "%d", osd->volume);
+	round_rect_gradient(osd, VOL_PANEL_X + 2, VOL_PANEL_Y + 4,
+			    VOL_PANEL_W, VOL_PANEL_H, VOL_PANEL_R,
+			    SHADOW, SHADOW);
+	round_rect_gradient(osd, VOL_PANEL_X - 1, VOL_PANEL_Y - 1,
+			    VOL_PANEL_W + 2, VOL_PANEL_H + 2,
+			    VOL_PANEL_R + 1, CARD_BORDER, CARD_BORDER);
+	round_rect_gradient(osd, VOL_PANEL_X, VOL_PANEL_Y, VOL_PANEL_W,
+			    VOL_PANEL_H, VOL_PANEL_R, CARD_TOP, CARD_BOTTOM);
+
+	round_rect_gradient(osd, VOL_TRACK_X, VOL_TRACK_Y, VOL_TRACK_W,
+			    VOL_TRACK_H, 3, TRACK, TRACK);
+	fill = VOL_TRACK_H * volume / 100;
+	if (fill > 0)
+		round_rect_gradient(osd, VOL_TRACK_X,
+				    VOL_TRACK_Y + VOL_TRACK_H - fill,
+				    VOL_TRACK_W, fill, 3, ACCENT, ACCENT);
+	knob_y = VOL_TRACK_Y + VOL_TRACK_H - fill;
+	fill_circle(osd, VOL_TRACK_X + VOL_TRACK_W / 2, knob_y, 6, TEXT);
+	fill_circle(osd, VOL_TRACK_X + VOL_TRACK_W / 2, knob_y, 3, ACCENT);
+
+	snprintf(value, sizeof(value), "%d", volume);
 	width = (int)strlen(value) * OSD_GLYPH_W;
-
-	round_rect_gradient(osd, VOL_BADGE_X - 1, VOL_BADGE_Y - 1,
-			    VOL_BADGE_W + 2, VOL_BADGE_H + 2, 13,
-			    CARD_BORDER, CARD_BORDER);
-	round_rect_gradient(osd, VOL_BADGE_X, VOL_BADGE_Y, VOL_BADGE_W,
-			    VOL_BADGE_H, 12, BADGE_BG, BADGE_BG);
-	x = VOL_BADGE_X + (VOL_BADGE_W - width) / 2;
-	draw_text(osd, value, x, VOL_BADGE_Y, TEXT);
+	x = VOL_PANEL_X + 34 + (42 - width) / 2;
+	draw_text(osd, value, x, VOL_PANEL_Y + 48, TEXT);
 }
 
 static void osd_render_foreground(struct video_osd *osd, int64_t shown,
@@ -538,23 +562,12 @@ static void osd_render_foreground(struct video_osd *osd, int64_t shown,
 		      osd->pressed_button == 3);
 	blit_icon(osd, osd_icon_forward10, BTN_FWD_X, cy, 36);
 
-	circle_button(osd, VOL_DOWN_X, cy, VOL_R,
-		      osd->pressed_button == 5 ? BTN_PRESS : BTN,
-		      osd->pressed_button == 5);
-	blit_icon(osd, osd_icon_volume_down, VOL_DOWN_X, cy, 32);
-
-	circle_button(osd, VOL_UP_X, cy, VOL_R,
-		      osd->pressed_button == 6 ? BTN_PRESS : BTN,
-		      osd->pressed_button == 6);
-	blit_icon(osd, osd_icon_volume_up, VOL_UP_X, cy, 32);
-
 	circle_button(osd, EXIT_X, cy, EXIT_R,
 		      osd->pressed_button == 4 ? BTN_PRESS : BTN,
 		      osd->pressed_button == 4);
 	blit_icon(osd, osd_icon_close, EXIT_X, cy, 30);
 
 	draw_progress(osd, shown, duration);
-	draw_volume_badge(osd);
 }
 
 static int osd_present(struct video_osd *osd, int index)
@@ -587,7 +600,10 @@ static void osd_draw(struct video_osd *osd)
 	 */
 	osd->pixels = osd->map[back];
 
-	if (osd->background) {
+	if (osd->volume_only) {
+		memset(osd->pixels, 0, osd->size);
+		draw_volume_panel(osd);
+	} else if (osd->background) {
 		if (!osd->background_valid) {
 			uint32_t *saved = osd->pixels;
 
@@ -603,7 +619,8 @@ static void osd_draw(struct video_osd *osd)
 		osd_render_card(osd);
 	}
 
-	osd_render_foreground(osd, shown, duration);
+	if (!osd->volume_only)
+		osd_render_foreground(osd, shown, duration);
 
 	if (osd->visible) {
 		if (osd_present(osd, back) < 0)
@@ -909,16 +926,23 @@ void video_osd_set_volume(struct video_osd *osd, int volume)
 	if (volume > 100)
 		volume = 100;
 	osd->volume = volume;
-	osd->volume_badge = true;
-	osd->volume_us = osd_now_us();
-	osd->last_activity_us = osd->volume_us;
 	osd->dirty = true;
+}
+
+int video_osd_get_volume(struct video_osd *osd)
+{
+	if (!osd || osd->volume < 0)
+		return 0;
+	return osd->volume;
 }
 
 void video_osd_show(struct video_osd *osd)
 {
 	if (!osd)
 		return;
+	osd->volume_only = false;
+	osd->volume_gesture = false;
+	osd->volume_restore_osd = false;
 	osd->last_activity_us = osd_now_us();
 	osd->visible = true;
 	osd->dirty = true;
@@ -930,6 +954,9 @@ void video_osd_hide(struct video_osd *osd)
 		return;
 	if (osd->seeking)
 		return;
+	osd->volume_only = false;
+	osd->volume_gesture = false;
+	osd->volume_restore_osd = false;
 	if (osd->visible)
 		(void)osd_hide_plane(osd);
 }
@@ -963,8 +990,6 @@ static int osd_button_at(int x, int y)
 	OSD_TRY_BUTTON(2, BTN_PLAY_X, BTN_CY, BTN_PLAY_R);
 	OSD_TRY_BUTTON(3, BTN_FWD_X, BTN_CY, BTN_FWD_R);
 	OSD_TRY_BUTTON(4, EXIT_X, BTN_CY, EXIT_R);
-	OSD_TRY_BUTTON(5, VOL_DOWN_X, BTN_CY, VOL_R);
-	OSD_TRY_BUTTON(6, VOL_UP_X, BTN_CY, VOL_R);
 
 #undef OSD_TRY_BUTTON
 
@@ -1019,6 +1044,37 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 						ev.value, osd->y_min, osd->y_max,
 						osd->screen_h);
 
+				if (osd->down && osd->volume_gesture) {
+					int span = (int)osd->screen_h *
+						   VOLUME_SWIPE_PCT / 100;
+					int dy;
+					int value;
+
+					if (span < 1)
+						span = 1;
+					dy = osd->gesture_start_y -
+					     osd->last_y;
+					value = osd->gesture_start_volume +
+						(dy * 100 +
+						 (dy >= 0 ? span / 2 :
+							    -span / 2)) /
+							span;
+					if (value < 0)
+						value = 0;
+					if (value > 100)
+						value = 100;
+					if (value != osd->volume) {
+						osd->volume = value;
+						osd->volume_us =
+							osd_now_us();
+						osd->last_activity_us =
+							osd->volume_us;
+						osd->dirty = true;
+						action =
+							VIDEO_OSD_VOLUME;
+					}
+					continue;
+				}
 				if (osd->down) {
 					int ly = osd_local_y(osd);
 
@@ -1072,6 +1128,47 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 					osd->down_y = osd->last_y;
 					osd->down_in_osd = 0;
 					osd->last_activity_us = osd_now_us();
+					{
+						int zone =
+							(osd->visible &&
+							 !osd->volume_only) ?
+								VOLUME_EDGE_W :
+								(int)osd->screen_w /
+									4;
+
+						if (osd->last_x < zone) {
+							osd->volume_gesture =
+								true;
+							osd->gesture_start_y =
+								osd->last_y;
+							osd->gesture_start_volume =
+								osd->volume < 0 ?
+									0 :
+									osd->volume;
+							if (!osd->volume_only)
+								osd->volume_restore_osd =
+									osd->visible;
+							osd->volume_only = true;
+							osd->visible = true;
+							osd->volume_us =
+								osd_now_us();
+							osd->last_activity_us =
+								osd->volume_us;
+							osd->pressed_button = 0;
+							osd->down_in_osd = 0;
+							osd->seeking = 0;
+							osd->dirty = true;
+							continue;
+						}
+					}
+					if (osd->volume_only) {
+						osd->volume_only = false;
+						osd->volume_gesture = false;
+						osd->volume_restore_osd = false;
+						osd->visible = true;
+						osd->dirty = true;
+						continue;
+					}
 					if (!osd->visible) {
 						video_osd_show(osd);
 						continue;
@@ -1095,6 +1192,17 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 						}
 					}
 				} else if (osd->down) {
+					if (osd->volume_gesture) {
+						osd->down = 0;
+						osd->volume_gesture = false;
+						osd->volume_us =
+							osd_now_us();
+						osd->last_activity_us =
+							osd->volume_us;
+						osd->dirty = true;
+						continue;
+					}
+					{
 					int button = osd->pressed_button;
 
 					osd->down = 0;
@@ -1149,31 +1257,31 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 							action =
 								VIDEO_OSD_EXIT;
 							break;
-						case 5:
-							action =
-								VIDEO_OSD_VOLUME_DOWN;
-							break;
-						case 6:
-							action =
-								VIDEO_OSD_VOLUME_UP;
-							break;
 						}
 					}
 					osd->pressed_button = 0;
 					osd->down_in_osd = 0;
+					}
 				}
 			}
 		}
 	}
 
-	if (osd->volume_badge &&
-	    osd_now_us() - osd->volume_us >= VOL_BADGE_US) {
-		osd->volume_badge = false;
-		osd->dirty = true;
+	if (osd->volume_only && !osd->volume_gesture &&
+	    osd_now_us() - osd->volume_us >= VOLUME_INDICATOR_US) {
+		osd->volume_only = false;
+		if (osd->volume_restore_osd) {
+			osd->visible = true;
+			osd->last_activity_us = osd_now_us();
+			osd->dirty = true;
+		} else {
+			(void)osd_hide_plane(osd);
+		}
+		osd->volume_restore_osd = false;
 	}
 
 	if (osd->visible && !osd->paused && !osd->seeking &&
-	    !osd->down &&
+	    !osd->down && !osd->volume_only &&
 	    osd_now_us() - osd->last_activity_us > OSD_TIMEOUT_US) {
 		(void)osd_hide_plane(osd);
 		return VIDEO_OSD_NONE;

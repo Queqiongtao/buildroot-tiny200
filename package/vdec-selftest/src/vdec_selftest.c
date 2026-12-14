@@ -345,7 +345,8 @@ static int device_decode(struct mp4_demux *m, int fps_override, int plane_index,
 	struct display disp;
 	const struct h264_sps *sps0;
 	char video_path[32], media_path[32];
-	unsigned int width, height, cap_count, max_ref, max_frame_num = 16;
+	unsigned int width, height, cap_count, cap_buffers, max_ref;
+	unsigned int max_frame_num = 16;
 	unsigned int reorder_depth = 2;
 	unsigned int i, decode_count = 0, display_count = 0;
 	unsigned int frame_dur;
@@ -399,6 +400,17 @@ static int device_decode(struct mp4_demux *m, int fps_override, int plane_index,
 		      2, 512 * 1024) < 0)
 		return -1;
 
+	cap_buffers = vdec.cap_count;
+	if (cap_buffers < 4) {
+		fprintf(stderr, "vdec: only %u capture buffers, cannot decode\n",
+			cap_buffers);
+		vdec_close(&vdec);
+		return -1;
+	}
+	if (cap_buffers < cap_count)
+		fprintf(stderr, "vdec: using %u/%u capture buffers\n",
+			cap_buffers, cap_count);
+
 	printf("capture: %ux%u bpl=%u sizeimage=%u uv_off=%u\n",
 	       vdec.cap_width, vdec.cap_height, vdec.cap_bytesperline,
 	       vdec.cap_sizeimage, vdec.cap_uv_offset);
@@ -412,7 +424,7 @@ static int device_decode(struct mp4_demux *m, int fps_override, int plane_index,
 	if (display_open(&disp, &vdec, plane_index) < 0)
 		goto out_vdec;
 
-	h264_dpb_init(&dpb, cap_count, max_ref, max_frame_num, reorder_depth);
+	h264_dpb_init(&dpb, cap_buffers, max_ref, max_frame_num, reorder_depth);
 	next_frame = now_us();
 
 	for (i = 0; i < m->samples_count && (!limit || decode_count < limit);

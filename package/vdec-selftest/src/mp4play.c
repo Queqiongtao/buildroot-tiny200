@@ -56,6 +56,7 @@ enum play_result {
 	PLAY_END = 0,
 	PLAY_PAUSE,
 	PLAY_SEEK,
+	PLAY_SEEK_PAUSED,
 	PLAY_EXIT,
 	PLAY_ERROR,
 	PLAY_RESUME,
@@ -845,7 +846,6 @@ static void audio_close(struct audio_player *ap)
 #define VOLUME_RUNTIME_PATH "/var/run/handheld-volume-pct"
 #define VOLUME_MIN 0
 #define VOLUME_MAX 100
-#define VOLUME_STEP 5
 #define VOLUME_DEFAULT 60
 
 static struct mixer *user_mixer;
@@ -907,15 +907,13 @@ static void user_volume_init(void)
 	printf("audio: user volume %d/%d\n", value, VOLUME_MAX);
 }
 
-static void user_volume_step(int delta)
+static void user_volume_set(int value)
 {
 	unsigned int i, n;
-	int value;
 	int hw;
 
 	if (!user_volume)
 		return;
-	value = user_volume_value + delta;
 	if (value < VOLUME_MIN)
 		value = VOLUME_MIN;
 	if (value > VOLUME_MAX)
@@ -949,17 +947,9 @@ static enum video_osd_action osd_poll_action(struct video_osd *osd,
 	enum video_osd_action action = video_osd_poll(osd, seek_us);
 
 	switch (action) {
-	case VIDEO_OSD_VOLUME_DOWN:
-		if (user_volume) {
-			user_volume_step(-VOLUME_STEP);
-			video_osd_set_volume(osd, user_volume_value);
-		}
-		return VIDEO_OSD_NONE;
-	case VIDEO_OSD_VOLUME_UP:
-		if (user_volume) {
-			user_volume_step(VOLUME_STEP);
-			video_osd_set_volume(osd, user_volume_value);
-		}
+	case VIDEO_OSD_VOLUME:
+		if (user_volume)
+			user_volume_set(video_osd_get_volume(osd));
 		return VIDEO_OSD_NONE;
 	default:
 		return action;
@@ -1159,7 +1149,7 @@ static enum play_result player_pause(struct player_control *ctl,
 		if (action == VIDEO_OSD_SEEK) {
 			ctl->seek_req = 1;
 			ctl->seek_us = seek;
-			return PLAY_SEEK;
+			return PLAY_SEEK_PAUSED;
 		}
 		if (action == VIDEO_OSD_TOGGLE_PAUSE)
 			break;
@@ -1191,7 +1181,7 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 			    int fill, unsigned int start_index,
 			    int64_t start_us, struct video_osd *osd,
 			    int64_t *out_position, int64_t *out_seek,
-			    uint32_t *seek_hold_fb)
+			    uint32_t *seek_hold_fb, bool preview_only)
 {
 	struct h264_parser parser;
 	struct h264_dpb dpb;
@@ -1199,7 +1189,8 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 	struct display disp;
 	const struct h264_sps *sps0;
 	char video_path[32], media_path[32];
-	unsigned int width, height, cap_count, max_ref, max_frame_num = 16;
+	unsigned int width, height, cap_count, cap_buffers, max_ref;
+	unsigned int max_frame_num = 16;
 	unsigned int disp_w, disp_h;
 	unsigned int reorder_depth = 2;
 	unsigned int i, decode_count = 0, display_count = 0;
@@ -1291,6 +1282,18 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 		      2, 512 * 1024) < 0)
 		return PLAY_ERROR;
 
+	cap_buffers = vdec.cap_count;
+	if (cap_buffers < 4) {
+		fprintf(stderr, "vdec: only %u capture buffers, cannot decode\n",
+			cap_buffers);
+		vdec_close(&vdec);
+		return PLAY_ERROR;
+	}
+	if (cap_buffers < cap_count)
+		fprintf(stderr,
+			"vdec: using %u/%u capture buffers (seek hold)\n",
+			cap_buffers, cap_count);
+
 	printf("capture: %ux%u bpl=%u sizeimage=%u uv_off=%u\n",
 	       vdec.cap_width, vdec.cap_height, vdec.cap_bytesperline,
 	       vdec.cap_sizeimage, vdec.cap_uv_offset);
@@ -1325,7 +1328,7 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 		*seek_hold_fb = 0;
 	}
 
-	h264_dpb_init(&dpb, cap_count, max_ref, max_frame_num, reorder_depth);
+	h264_dpb_init(&dpb, cap_buffers, max_ref, max_frame_num, reorder_depth);
 
 	if (start_us <= 0 && m->samples_count) {
 		unsigned int s;
@@ -1367,13 +1370,20 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 				goto out_display;
 			}
 			if (poll > 0) {
-				enum play_result pr = player_pause(&ctl, audio,
-								   audio_path,
-								   &pc, &origin_us);
+				enum play_result pr;
+
+				if (preview_only) {
+					result = PLAY_PAUSE;
+					goto out_display;
+				}
+				pr = player_pause(&ctl, audio, audio_path, &pc,
+						  &origin_us);
 
 				if (pr != PLAY_RESUME) {
 					result = pr;
-					if (pr == PLAY_SEEK && out_seek)
+					if ((pr == PLAY_SEEK ||
+					     pr == PLAY_SEEK_PAUSED) &&
+					    out_seek)
 						*out_seek = ctl.seek_us;
 					goto out_display;
 				}
@@ -1429,15 +1439,27 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 						*out_seek = ctl.seek_us;
 					goto out_display;
 				}
+
+				if (preview_only && display_count > 0) {
+					result = PLAY_PAUSE;
+					goto out_display;
+				}
 				if (fr > 0) {
-					enum play_result pr =
-						player_pause(&ctl, audio,
+					enum play_result pr;
+
+					if (preview_only) {
+						result = PLAY_PAUSE;
+						goto out_display;
+					}
+					pr = player_pause(&ctl, audio,
 							     audio_path, &pc,
 							     &origin_us);
 
 					if (pr != PLAY_RESUME) {
 						result = pr;
-						if (pr == PLAY_SEEK &&
+						if ((pr == PLAY_SEEK ||
+						     pr ==
+							     PLAY_SEEK_PAUSED) &&
 						    out_seek)
 							*out_seek = ctl.seek_us;
 						goto out_display;
@@ -1480,14 +1502,25 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 					*out_seek = ctl.seek_us;
 				goto out_display;
 			}
+			if (preview_only && display_count > 0) {
+				result = PLAY_PAUSE;
+				goto out_display;
+			}
 			if (fr > 0) {
-				enum play_result pr =
-					player_pause(&ctl, audio, audio_path,
+				enum play_result pr;
+
+				if (preview_only) {
+					result = PLAY_PAUSE;
+					goto out_display;
+				}
+				pr = player_pause(&ctl, audio, audio_path,
 						     &pc, &origin_us);
 
 				if (pr != PLAY_RESUME) {
 					result = pr;
-					if (pr == PLAY_SEEK && out_seek)
+					if ((pr == PLAY_SEEK ||
+					     pr == PLAY_SEEK_PAUSED) &&
+					    out_seek)
 						*out_seek = ctl.seek_us;
 					goto out_display;
 				}
@@ -1509,14 +1542,25 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 					*out_seek = ctl.seek_us;
 				goto out_display;
 			}
+			if (preview_only && display_count > 0) {
+				result = PLAY_PAUSE;
+				goto out_display;
+			}
 			if (fr > 0) {
-				enum play_result pr =
-					player_pause(&ctl, audio, audio_path,
+				enum play_result pr;
+
+				if (preview_only) {
+					result = PLAY_PAUSE;
+					goto out_display;
+				}
+				pr = player_pause(&ctl, audio, audio_path,
 						     &pc, &origin_us);
 
 				if (pr != PLAY_RESUME) {
 					result = pr;
-					if (pr == PLAY_SEEK && out_seek)
+					if ((pr == PLAY_SEEK ||
+					     pr == PLAY_SEEK_PAUSED) &&
+					    out_seek)
 						*out_seek = ctl.seek_us;
 					goto out_display;
 				}
@@ -1525,8 +1569,8 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 	}
 
 	/* If the audio track outlasts the video, let it finish. */
-	if (!g_stop && audio && !ctl.pause_req && !ctl.seek_req &&
-	    !ctl.exit_req) {
+	if (!preview_only && !g_stop && audio && !ctl.pause_req &&
+	    !ctl.seek_req && !ctl.exit_req) {
 		while (!audio->done && !audio->failed && !g_stop) {
 			if (control_poll(&ctl) < 0) {
 				result = ctl.exit_req ? PLAY_EXIT :
@@ -1539,12 +1583,21 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 		}
 	}
 
-	printf("played %u decoded, %u displayed frames%s\n", decode_count,
-	       display_count, audio ? (audio->failed ? " (audio error)" : "") :
-	       " (no audio)");
-	rc = decode_count > 0 ? 0 : -1;
-	if (rc < 0 && result == PLAY_END)
-		result = PLAY_ERROR;
+	if (preview_only) {
+		if (result == PLAY_END)
+			result = PLAY_PAUSE;
+		printf("paused seek: %u decoded, %u displayed frames\n",
+		       decode_count, display_count);
+		rc = 0;
+	} else {
+		printf("played %u decoded, %u displayed frames%s\n",
+		       decode_count, display_count,
+		       audio ? (audio->failed ? " (audio error)" : "") :
+			       " (no audio)");
+		rc = decode_count > 0 ? 0 : -1;
+		if (rc < 0 && result == PLAY_END)
+			result = PLAY_ERROR;
+	}
 
 out_display:
 	if (out_position)
@@ -1552,7 +1605,8 @@ out_display:
 	{
 		uint32_t keep = 0;
 
-		if (result == PLAY_SEEK) {
+		if (result == PLAY_SEEK || result == PLAY_SEEK_PAUSED ||
+		    (preview_only && result == PLAY_PAUSE)) {
 			if (held[0] >= 0) {
 				keep = display_close_keep(&disp, &vdec,
 							  held[0]);
@@ -1603,6 +1657,7 @@ static int play_file(const char *path, int plane_index, int mute,
 	int64_t start_us = 0;
 	int drm_fd = -1;
 	int paused = 0;
+	int64_t paused_seek_us = -1;
 	int rc = -1;
 	uint32_t seek_hold_fb = 0;
 
@@ -1653,6 +1708,7 @@ static int play_file(const char *path, int plane_index, int mute,
 		video_osd_set_position(osd, 0);
 		video_osd_set_paused(osd, 0);
 		user_volume_init();
+		video_osd_set_volume(osd, user_volume_value);
 	}
 
 	while (!g_stop) {
@@ -1666,6 +1722,42 @@ static int play_file(const char *path, int plane_index, int mute,
 			int64_t seek = 0;
 			enum video_osd_action action;
 
+			if (paused_seek_us >= 0) {
+				int64_t target = paused_seek_us;
+
+				paused_seek_us = -1;
+				start_us = target;
+				position = target;
+				seek_us = 0;
+				if (osd)
+					video_osd_set_position(osd, target);
+				start_index = find_keyframe(&video, target);
+				result = device_play(&video, drm_fd, crtc_id,
+						     screen_w, screen_h,
+						     plane_index, NULL, NULL,
+						     buf_override, coded_fb,
+						     fill, start_index, target,
+						     osd, &position, &seek_us,
+						     &seek_hold_fb, true);
+				if (result == PLAY_EXIT)
+					break;
+				if (result == PLAY_SEEK ||
+				    result == PLAY_SEEK_PAUSED) {
+					paused_seek_us = seek_us;
+					continue;
+				}
+				if (result == PLAY_ERROR)
+					fprintf(stderr,
+						"paused seek: preview error\n");
+				if (osd) {
+					video_osd_set_position(osd, position);
+					video_osd_set_paused(osd, 1);
+				}
+				paused = 1;
+				start_us = position;
+				continue;
+			}
+
 			action = osd ? osd_poll_action(osd, &seek) :
 				VIDEO_OSD_NONE;
 			if (action == VIDEO_OSD_EXIT)
@@ -1677,7 +1769,7 @@ static int play_file(const char *path, int plane_index, int mute,
 				continue;
 			}
 			if (action == VIDEO_OSD_SEEK) {
-				start_us = seek;
+				paused_seek_us = seek;
 				if (osd)
 					video_osd_set_position(osd, seek);
 				continue;
@@ -1703,7 +1795,7 @@ static int play_file(const char *path, int plane_index, int mute,
 				     have_audio ? &audio : NULL, path,
 				     buf_override, coded_fb, fill,
 				     start_index, start_us, osd, &position,
-				     &seek_us, &seek_hold_fb);
+				     &seek_us, &seek_hold_fb, false);
 
 		if (have_audio)
 			audio_close(&audio);
@@ -1711,6 +1803,16 @@ static int play_file(const char *path, int plane_index, int mute,
 		if (osd)
 			video_osd_set_position(osd, position);
 
+		if (result == PLAY_SEEK_PAUSED) {
+			start_us = seek_us;
+			paused = 1;
+			paused_seek_us = seek_us;
+			if (osd) {
+				video_osd_set_position(osd, seek_us);
+				video_osd_set_paused(osd, 1);
+			}
+			continue;
+		}
 		if (result == PLAY_SEEK) {
 			start_us = seek_us;
 			if (osd)

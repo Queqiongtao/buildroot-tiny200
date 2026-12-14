@@ -76,7 +76,7 @@ static int set_format(int video_fd, unsigned int type, unsigned int width,
 }
 
 static int create_buffers(int video_fd, unsigned int type,
-			  unsigned int buffers_count)
+			  unsigned int buffers_count, unsigned int *created)
 {
 	struct v4l2_create_buffers buffers;
 	int rc;
@@ -100,12 +100,14 @@ static int create_buffers(int video_fd, unsigned int type,
 			type, strerror(errno));
 		return -1;
 	}
-	if (buffers.count < buffers_count) {
+	if (buffers.count < buffers_count)
 		fprintf(stderr,
 			"vdec: created only %u/%u buffers for type %d\n",
 			buffers.count, buffers_count, type);
+	if (buffers.count == 0)
 		return -1;
-	}
+	if (created)
+		*created = buffers.count;
 
 	return 0;
 }
@@ -445,9 +447,18 @@ int vdec_open(struct vdec_ctx *v, const char *video_path,
 	v->cap_sizeimage = format.fmt.pix.sizeimage;
 	v->cap_uv_offset = v->cap_bytesperline * v->cap_height;
 
-	rc = create_buffers(v->video_fd, V4L2_BUF_TYPE_VIDEO_OUTPUT, out_count);
-	if (rc < 0)
-		goto error;
+	{
+		unsigned int created = 0;
+
+		rc = create_buffers(v->video_fd, V4L2_BUF_TYPE_VIDEO_OUTPUT,
+				    out_count, &created);
+		if (rc < 0 || created != out_count) {
+			fprintf(stderr,
+				"vdec: output buffers %u/%u, cannot continue\n",
+				created, out_count);
+			goto error;
+		}
+	}
 	v->out_count = out_count;
 
 	for (i = 0; i < out_count; i++) {
@@ -466,13 +477,21 @@ int vdec_open(struct vdec_ctx *v, const char *video_path,
 		}
 	}
 
-	rc = create_buffers(v->video_fd, V4L2_BUF_TYPE_VIDEO_CAPTURE,
-			    cap_count);
-	if (rc < 0)
-		goto error;
-	v->cap_count = cap_count;
+	{
+		unsigned int created = 0;
 
-	for (i = 0; i < cap_count; i++) {
+		rc = create_buffers(v->video_fd, V4L2_BUF_TYPE_VIDEO_CAPTURE,
+				    cap_count, &created);
+		if (rc < 0)
+			goto error;
+		v->cap_count = created;
+		if (created < cap_count)
+			fprintf(stderr,
+				"vdec: capture buffers %u/%u, continuing\n",
+				created, cap_count);
+	}
+
+	for (i = 0; i < v->cap_count; i++) {
 		struct v4l2_exportbuffer exportbuffer;
 
 		rc = query_and_map(v->video_fd, V4L2_BUF_TYPE_VIDEO_CAPTURE, i,

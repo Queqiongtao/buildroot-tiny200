@@ -158,8 +158,9 @@ audio-test                        # 播放内置测试音
 首页“视频”应用会列出 `/mnt/sd` 下的 MP4。进入播放后：
 - 单击屏幕显示 OSD；3 秒无操作自动隐藏；
 - 支持播放/暂停、拖动进度条 seek、±10 秒和屏幕退出按钮；
-- 暂停保留最后一帧；
-- 音量跟随设置页。
+- 左侧边缘上下滑动调音量；
+- 暂停保留最后一帧，暂停 seek 后仍保持暂停；
+- 音量跟随设置页，并在退出播放器后回传给 UI。
 
 详见 [构建、校验与烧录](board/liulianpi/doc/build/build-and-verify.md) 和
 [视频播放变更记录](board/liulianpi/doc/changes/2026-12-12-video-player-osd-seek.md)。
