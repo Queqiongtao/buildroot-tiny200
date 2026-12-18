@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +41,9 @@
 #endif
 
 #define ALIGN_UP(x, a) (((x) + ((a) - 1)) & ~((unsigned int)(a) - 1))
+
+/* Read by handheld-ui on its next start to reopen the video list. */
+#define UI_OPEN_VIDEO_MARKER "/var/run/handheld-ui-open-video"
 
 static volatile sig_atomic_t g_stop;
 
@@ -851,6 +855,7 @@ static void audio_close(struct audio_player *ap)
 static struct mixer *user_mixer;
 static struct mixer_ctl *user_volume;
 static int user_volume_value = VOLUME_DEFAULT;
+static int user_brightness = 80;
 
 static int volume_hw_to_pct(int hw)
 {
@@ -950,6 +955,9 @@ static enum video_osd_action osd_poll_action(struct video_osd *osd,
 	case VIDEO_OSD_VOLUME:
 		if (user_volume)
 			user_volume_set(video_osd_get_volume(osd));
+		return VIDEO_OSD_NONE;
+	case VIDEO_OSD_BRIGHTNESS:
+		user_brightness = video_osd_get_brightness(osd);
 		return VIDEO_OSD_NONE;
 	default:
 		return action;
@@ -1606,6 +1614,7 @@ out_display:
 		uint32_t keep = 0;
 
 		if (result == PLAY_SEEK || result == PLAY_SEEK_PAUSED ||
+		    (result == PLAY_END && osd) ||
 		    (preview_only && result == PLAY_PAUSE)) {
 			if (held[0] >= 0) {
 				keep = display_close_keep(&disp, &vdec,
@@ -1622,7 +1631,7 @@ out_display:
 		}
 
 		if (keep) {
-			printf("display: hold fb %u across seek\n", keep);
+			printf("display: hold fb %u\n", keep);
 			if (seek_hold_fb) {
 				*seek_hold_fb = keep;
 			} else if (drmModeRmFB(drm_fd, keep) < 0) {
@@ -1658,6 +1667,8 @@ static int play_file(const char *path, int plane_index, int mute,
 	int drm_fd = -1;
 	int paused = 0;
 	int64_t paused_seek_us = -1;
+	bool ended = false;
+	bool return_to_video = false;
 	int rc = -1;
 	uint32_t seek_hold_fb = 0;
 
@@ -1709,6 +1720,10 @@ static int play_file(const char *path, int plane_index, int mute,
 		video_osd_set_paused(osd, 0);
 		user_volume_init();
 		video_osd_set_volume(osd, user_volume_value);
+		video_osd_set_brightness(osd, user_brightness);
+		video_osd_set_resolution(osd, video.width, video.height);
+		printf("brightness: software %d%% (backlight not connected)\n",
+		       user_brightness);
 	}
 
 	while (!g_stop) {
@@ -1739,8 +1754,10 @@ static int play_file(const char *path, int plane_index, int mute,
 						     fill, start_index, target,
 						     osd, &position, &seek_us,
 						     &seek_hold_fb, true);
-				if (result == PLAY_EXIT)
+				if (result == PLAY_EXIT) {
+					return_to_video = true;
 					break;
+				}
 				if (result == PLAY_SEEK ||
 				    result == PLAY_SEEK_PAUSED) {
 					paused_seek_us = seek_us;
@@ -1753,6 +1770,7 @@ static int play_file(const char *path, int plane_index, int mute,
 					video_osd_set_position(osd, position);
 					video_osd_set_paused(osd, 1);
 				}
+				ended = false;
 				paused = 1;
 				start_us = position;
 				continue;
@@ -1760,15 +1778,28 @@ static int play_file(const char *path, int plane_index, int mute,
 
 			action = osd ? osd_poll_action(osd, &seek) :
 				VIDEO_OSD_NONE;
-			if (action == VIDEO_OSD_EXIT)
+			if (action == VIDEO_OSD_EXIT) {
+				return_to_video = true;
 				break;
+			}
 			if (action == VIDEO_OSD_TOGGLE_PAUSE) {
+				if (ended) {
+					ended = false;
+					start_us = 0;
+					if (osd) {
+						video_osd_set_position(osd, 0);
+						video_osd_set_paused(osd, 0);
+					}
+					paused = 0;
+					continue;
+				}
 				paused = 0;
 				if (osd)
 					video_osd_set_paused(osd, 0);
 				continue;
 			}
 			if (action == VIDEO_OSD_SEEK) {
+				ended = false;
 				paused_seek_us = seek;
 				if (osd)
 					video_osd_set_position(osd, seek);
@@ -1804,6 +1835,7 @@ static int play_file(const char *path, int plane_index, int mute,
 			video_osd_set_position(osd, position);
 
 		if (result == PLAY_SEEK_PAUSED) {
+			ended = false;
 			start_us = seek_us;
 			paused = 1;
 			paused_seek_us = seek_us;
@@ -1814,25 +1846,54 @@ static int play_file(const char *path, int plane_index, int mute,
 			continue;
 		}
 		if (result == PLAY_SEEK) {
+			ended = false;
 			start_us = seek_us;
 			if (osd)
 				video_osd_set_paused(osd, 0);
 			continue;
 		}
 		if (result == PLAY_PAUSE) {
+			ended = false;
 			paused = 1;
 			start_us = position;
 			if (osd)
 				video_osd_set_paused(osd, 1);
 			continue;
 		}
-		if (result == PLAY_EXIT)
+		if (result == PLAY_END && osd) {
+			/*
+			 * Keep the last frame on the primary plane and wait in
+			 * the paused state.  Play restarts from zero; seeking
+			 * previews a frame and stays paused; close exits.
+			 */
+			ended = true;
+			paused = 1;
+			start_us = duration_us > 0 ? duration_us : position;
+			video_osd_set_position(osd, start_us);
+			video_osd_set_paused(osd, 1);
+			continue;
+		}
+		if (result == PLAY_EXIT) {
+			return_to_video = true;
 			break;
+		}
 		if (result == PLAY_ERROR) {
 			fprintf(stderr, "video: playback error\n");
 			break;
 		}
 		break;
+	}
+
+	if (return_to_video) {
+		int mfd = open(UI_OPEN_VIDEO_MARKER,
+			       O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+		if (mfd >= 0) {
+			close(mfd);
+		} else {
+			fprintf(stderr, "video: cannot write %s: %s\n",
+				UI_OPEN_VIDEO_MARKER, strerror(errno));
+		}
 	}
 
 	rc = 0;

@@ -19,6 +19,15 @@ void ui_nav_show_home(void)
 		lv_screen_load(home_screen);
 }
 
+void ui_nav_show_root(lv_obj_t *scr)
+{
+	if (!scr)
+		return;
+	nav_depth = 0;
+	home_screen = NULL;
+	lv_screen_load(scr);
+}
+
 int ui_nav_open(lv_obj_t *scr)
 {
 	lv_obj_t *cur;

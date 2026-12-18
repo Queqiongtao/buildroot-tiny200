@@ -1,14 +1,30 @@
 #include <dirent.h>
+#include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "app.h"
 #include "platform.h"
 #include "ui_common.h"
 #include "ui_theme.h"
+
+/*
+ * The player OSD has no CJK font.  Render the active filename with the UI
+ * fonts into an 8-bit alpha mask and hand it to mp4play through /var/run.
+ * Layout: magic, version, width, height (little-endian uint32_t), then
+ * height tightly packed rows of `width` alpha bytes.
+ */
+#define VIDEO_TITLE_PATH "/var/run/handheld-video-title.bin"
+#define VIDEO_TITLE_TMP  "/var/run/handheld-video-title.tmp"
+#define VIDEO_TITLE_MAGIC 0x5444534fU
+#define VIDEO_TITLE_VERSION 1U
+#define VIDEO_TITLE_MAX_W 720
+#define VIDEO_TITLE_H 28
 
 typedef struct {
 	char path[512];
@@ -60,13 +76,116 @@ static void format_size(char *buf, size_t len, unsigned long long size)
 		snprintf(buf, len, "%llu B", size);
 }
 
+static void video_title_write(const char *name)
+{
+	lv_obj_t *label;
+	lv_draw_buf_t *snap;
+	uint32_t header[4];
+	uint32_t width = VIDEO_TITLE_MAX_W;
+	uint32_t height = VIDEO_TITLE_H;
+	uint32_t stride, margin_x, margin_y;
+	FILE *f;
+	int fd = -1;
+	int y;
+
+	unlink(VIDEO_TITLE_PATH);
+	if (!name || !name[0])
+		return;
+
+	label = lv_label_create(lv_screen_active());
+	if (!label)
+		return;
+	lv_obj_set_pos(label, 0, 0);
+	lv_obj_set_size(label, VIDEO_TITLE_MAX_W, VIDEO_TITLE_H);
+	lv_obj_set_style_bg_opa(label, LV_OPA_TRANSP, 0);
+	lv_obj_set_style_border_width(label, 0, 0);
+	lv_obj_set_style_pad_all(label, 0, 0);
+	lv_obj_set_style_text_font(label, &video_title_font, 0);
+	lv_obj_set_style_text_color(label, lv_color_white(), 0);
+	lv_obj_set_style_text_opa(label, LV_OPA_COVER, 0);
+	lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+	lv_label_set_text(label, name);
+	lv_obj_update_layout(label);
+
+	snap = lv_snapshot_take(label, LV_COLOR_FORMAT_A8);
+	lv_obj_delete(label);
+	if (!snap) {
+		fprintf(stderr, "video: cannot snapshot title\n");
+		return;
+	}
+
+	stride = snap->header.stride;
+	/*
+	 * LVGL gives labels ext_draw_size = line_height / 4 (7px for MiSans
+	 * 24).  Snapshots therefore include that transparent margin around
+	 * the requested object rectangle; crop it before publishing.
+	 */
+	if (snap->header.cf != LV_COLOR_FORMAT_A8 || !snap->data ||
+	    snap->header.w < width || snap->header.w > width + 32 ||
+	    snap->header.h < height || snap->header.h > height + 32 ||
+	    stride < snap->header.w) {
+		fprintf(stderr, "video: bad title snapshot %ux%u\n",
+			snap->header.w, snap->header.h);
+		lv_draw_buf_destroy(snap);
+		return;
+	}
+	margin_x = (snap->header.w - width) / 2;
+	margin_y = (snap->header.h - height) / 2;
+
+	header[0] = VIDEO_TITLE_MAGIC;
+	header[1] = VIDEO_TITLE_VERSION;
+	header[2] = width;
+	header[3] = height;
+
+	f = fopen(VIDEO_TITLE_TMP, "wb");
+	if (!f) {
+		fprintf(stderr, "video: cannot write %s: %s\n",
+			VIDEO_TITLE_TMP, strerror(errno));
+		lv_draw_buf_destroy(snap);
+		return;
+	}
+	if (fwrite(header, sizeof(header), 1, f) != 1) {
+		fclose(f);
+		unlink(VIDEO_TITLE_TMP);
+		lv_draw_buf_destroy(snap);
+		return;
+	}
+	for (y = 0; y < (int)height; y++) {
+		const uint8_t *row = snap->data +
+				     (size_t)(y + margin_y) * stride +
+				     margin_x;
+
+		if (fwrite(row, 1, width, f) != width)
+			break;
+	}
+	if (y != (int)height || fflush(f) != 0) {
+		fprintf(stderr, "video: title write failed\n");
+		fclose(f);
+		unlink(VIDEO_TITLE_TMP);
+		lv_draw_buf_destroy(snap);
+		return;
+	}
+	fd = fileno(f);
+	if (fd >= 0)
+		(void)fsync(fd);
+	if (fclose(f) != 0 || rename(VIDEO_TITLE_TMP, VIDEO_TITLE_PATH) < 0) {
+		fprintf(stderr, "video: cannot publish title: %s\n",
+			strerror(errno));
+		unlink(VIDEO_TITLE_TMP);
+	}
+	lv_draw_buf_destroy(snap);
+}
+
 static void video_click_cb(lv_event_t *e)
 {
 	const video_entry_t *entry = lv_event_get_user_data(e);
 	const app_desc_t *app = app_find("video");
 
-	if (entry && app)
-		app_activate(app, entry->path);
+	if (!entry || !app)
+		return;
+	video_title_write(entry->name);
+	if (app_activate(app, entry->path) < 0)
+		unlink(VIDEO_TITLE_PATH);
 }
 
 static void video_delete_cb(lv_event_t *e)

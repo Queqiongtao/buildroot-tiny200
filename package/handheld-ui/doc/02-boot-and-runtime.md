@@ -19,7 +19,10 @@ flowchart TD
 
 `APP_TAKEOVER` 应用（当前是“视频”）不会在 UI 进程内全屏播放。UI 写
 `/var/run/handheld-session.req` 后正常退出；supervisor 看到请求后先启动
-`session-run`，播放器退出后再重启 UI。
+`session-run`，播放器退出后再重启 UI。视频列表在启动播放前会把当前文件名
+预渲染到 `/var/run/handheld-video-title.bin`；播放器用 OSD 关闭按钮退出时
+写 `/var/run/handheld-ui-open-video`，UI 下次启动消费该标记并直接打开视频
+列表，而不是首页。
 
 同一份源码见 [diagrams/boot-flow.mmd](diagrams/boot-flow.mmd)。
 
@@ -127,7 +130,10 @@ ui-supervisor: too many failures, stopping
 13. `ui_debug_log_apply()`
 14. `audio_route_set_volume(config_volume())`
 15. 创建 60 秒定时器 `time_save_cb`
-16. `ui_nav_show_home()`
+16. 检查 `/var/run/handheld-ui-open-video`：
+    - 存在则删除标记，并直接以视频列表作为根页面（无首页动画）
+    - 同时清理可能残留的 `/var/run/handheld-video-title.bin`
+    - 标记不存在或视频页创建失败时调用 `ui_nav_show_home()`
 17. `platform_printk_set(7)`：fbcon 已解绑、fb0 已清黑，恢复内核日志级别
 18. 打印后端信息：
 

@@ -6,6 +6,9 @@
 /* Show the home screen without animation (boot path). */
 void ui_nav_show_home(void);
 
+/* Show a screen as the root page without animation (startup shortcut). */
+void ui_nav_show_root(lv_obj_t *scr);
+
 /* Push/open a screen. Returns 0 on success. */
 int ui_nav_open(lv_obj_t *scr);
 

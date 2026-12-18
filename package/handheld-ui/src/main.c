@@ -27,6 +27,10 @@
 #include "ui_common.h"
 #include "ui_nav.h"
 
+/* Written by mp4play when the user closes the player with the OSD button. */
+#define UI_OPEN_VIDEO_MARKER "/var/run/handheld-ui-open-video"
+#define VIDEO_TITLE_PATH     "/var/run/handheld-video-title.bin"
+
 static void on_signal(int sig)
 {
 	(void)sig;
@@ -124,7 +128,17 @@ int main(void)
 	audio_route_set_volume(config_volume());
 	lv_timer_create(time_save_cb, 60000, NULL);
 
-	ui_nav_show_home();
+	{
+		int open_video = access(UI_OPEN_VIDEO_MARKER, F_OK) == 0;
+
+		if (open_video)
+			unlink(UI_OPEN_VIDEO_MARKER);
+		/* Never show a title left over from an interrupted session. */
+		unlink(VIDEO_TITLE_PATH);
+		if (!(open_video &&
+		      app_open_root(app_find("video")) == 0))
+			ui_nav_show_home();
+	}
 	/* fbcon is unbound and fb0 is black, so console output stays on ttyS0. */
 	platform_printk_set(7);
 

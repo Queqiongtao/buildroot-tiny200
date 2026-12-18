@@ -20,16 +20,17 @@ MISANS = ICON_DIR / "MiSans-Medium.ttf"
 ICON_SIZE = 48
 GLYPH_W = 14
 GLYPH_H = 24
-CHARS = "0123456789:/ -"
+CHARS = "0123456789:/ -%x"
 
 ICONS = {
     "replay10": 0xE059,
     "forward10": 0xE056,
     "play": 0xE037,
     "pause": 0xE034,
-    "close": 0xE5CD,
+    "arrow_back": 0xE5C4,
     "volume_down": 0xE04D,
     "volume_up": 0xE050,
+    "brightness": 0xE518,
 }
 
 
@@ -87,15 +88,16 @@ def main() -> None:
 #define OSD_ICON_SIZE 48
 #define OSD_GLYPH_W 14
 #define OSD_GLYPH_H 24
-#define OSD_GLYPH_COUNT 14
+#define OSD_GLYPH_COUNT 16
 
 extern const uint32_t osd_icon_replay10[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_forward10[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_play[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_pause[OSD_ICON_SIZE * OSD_ICON_SIZE];
-extern const uint32_t osd_icon_close[OSD_ICON_SIZE * OSD_ICON_SIZE];
+extern const uint32_t osd_icon_arrow_back[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_volume_down[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_volume_up[OSD_ICON_SIZE * OSD_ICON_SIZE];
+extern const uint32_t osd_icon_brightness[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint8_t osd_glyphs[OSD_GLYPH_COUNT][OSD_GLYPH_W * OSD_GLYPH_H];
 
 #endif /* OSD_ASSETS_H */

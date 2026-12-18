@@ -52,6 +52,16 @@
 - [变更记录 2026-12-13:修复 seek 时 capture buffer 不足退出](changes/2026-12-13-seek-capture-buffer-shortfall.md)
 - [变更记录 2026-12-14:视频音量改为左侧上下滑动](changes/2026-12-14-video-volume-gesture.md)
 - [变更记录 2026-12-14:暂停状态下 seek 保持暂停](changes/2026-12-14-paused-seek.md)
+- [变更记录 2026-12-14:音量手势增加 30px 触发阈值](changes/2026-12-14-volume-gesture-threshold.md)
+- [变更记录 2026-12-15:视频 OSD 现代布局与软件亮度](changes/2026-12-15-modern-osd-layout.md)
+- [变更记录 2026-12-15:OSD 文件名与播放结束行为](changes/2026-12-15-video-title-and-end-state.md)
+- [变更记录 2026-12-15:音量/亮度调节改为独立 HUD overlay](changes/2026-12-15-gesture-hud-plane.md)
+- [变更记录 2026-12-15:顶部 OSD 栏、底部重排与左右竖向调节 HUD](changes/2026-12-15-osd-topbar-side-hud.md)
+- [变更记录 2026-12-15:修复顶部 OSD 不显示与底部 OSD 显示时手势失效](changes/2026-12-15-osd-alpha-plane-fix.md)
+- [变更记录 2026-12-17:手机播放器式 OSD 点击交互与透明度调整](changes/2026-12-17-mobile-osd-interaction.md)
+- [变更记录 2026-12-17:OSD 合并为单块全屏半透明层与圆弧连接](changes/2026-12-17-unified-osd-layer.md)
+- [变更记录 2026-12-18:OSD 视觉重构为悬浮卡片与独立竖向胶囊](changes/2026-12-18-floating-osd-redesign.md)
+- [变更记录 2026-12-18:OSD CPU 重绘性能优化（保留全屏单层 ARGB）](changes/2026-12-18-osd-cpu-redraw-opt.md)
 
 ## 维护约定
 

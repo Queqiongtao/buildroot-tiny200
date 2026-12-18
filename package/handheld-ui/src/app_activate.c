@@ -52,3 +52,16 @@ int app_activate(const app_desc_t *app, const char *arg)
 
 	return -1;
 }
+
+int app_open_root(const app_desc_t *app)
+{
+	lv_obj_t *screen;
+
+	if (!app)
+		return -1;
+	screen = app->create(&app_ctx);
+	if (!screen)
+		return -1;
+	ui_nav_show_root(screen);
+	return 0;
+}

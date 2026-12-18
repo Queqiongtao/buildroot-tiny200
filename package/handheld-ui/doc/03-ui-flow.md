@@ -135,7 +135,7 @@ stateDiagram-v2
 | 关于 | `app_about_create()` | 完成 | 设备/系统信息、滚动 |
 | 音乐 | `app_music_create()` | 占位 | `ui_placeholder_screen()` |
 | 照片 | `app_photos_create()` | 占位 | `ui_placeholder_screen()` |
-| 视频 | `app_video_create()` | 完成 | SD 卡 MP4 列表；点击后 session 接管，进入 OSD 播放器 |
+| 视频 | `app_video_create()` | 完成 | SD 卡 MP4 列表；点击后预渲染文件名并 session 接管，关闭播放器后回到视频列表 |
 
 ## 应用页统一外壳
 

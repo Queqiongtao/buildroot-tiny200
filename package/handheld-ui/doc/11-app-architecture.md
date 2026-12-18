@@ -33,7 +33,8 @@ typedef enum {
 - `APP_TAKEOVER`：图标本身先打开应用页面（`arg == NULL`）；页面里的具体
   条目/动作带 `arg` 调用 `app_activate()` 时才写 session 请求，UI 退出释放
   DRM，由 supervisor 启动引擎；引擎退出后 UI 重启。当前“视频”已使用该路径：
-  列表页 → `mp4play -o`、OSD 控制、暂停和 seek；无线副屏后续复用同一 session。
+  列表页 → `mp4play -o`、OSD 控制、暂停和 seek；播放结束后停留最后一帧，
+  关闭播放器后通过返回标记直接回到视频列表。无线副屏后续复用同一 session。
 
 ## 应用契约
 

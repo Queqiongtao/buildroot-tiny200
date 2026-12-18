@@ -48,4 +48,7 @@ void app_order_to_csv(char *buf, size_t size);
 /* Open a page, or start a takeover engine. Returns 0 on success. */
 int app_activate(const app_desc_t *app, const char *arg);
 
+/* Load an app page directly as the root screen (boot shortcut). */
+int app_open_root(const app_desc_t *app);
+
 #endif /* HANDHELD_APP_H */

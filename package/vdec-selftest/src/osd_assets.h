@@ -7,15 +7,16 @@
 #define OSD_ICON_SIZE 48
 #define OSD_GLYPH_W 14
 #define OSD_GLYPH_H 24
-#define OSD_GLYPH_COUNT 14
+#define OSD_GLYPH_COUNT 16
 
 extern const uint32_t osd_icon_replay10[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_forward10[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_play[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_pause[OSD_ICON_SIZE * OSD_ICON_SIZE];
-extern const uint32_t osd_icon_close[OSD_ICON_SIZE * OSD_ICON_SIZE];
+extern const uint32_t osd_icon_arrow_back[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_volume_down[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint32_t osd_icon_volume_up[OSD_ICON_SIZE * OSD_ICON_SIZE];
+extern const uint32_t osd_icon_brightness[OSD_ICON_SIZE * OSD_ICON_SIZE];
 extern const uint8_t osd_glyphs[OSD_GLYPH_COUNT][OSD_GLYPH_W * OSD_GLYPH_H];
 
 #endif /* OSD_ASSETS_H */
