@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <linux/input.h>
 #include <math.h>
+#include <poll.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2061,6 +2062,7 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 {
 	struct input_event ev;
 	enum video_osd_action action = VIDEO_OSD_NONE;
+	bool urgent = false;
 
 	if (!osd)
 		return VIDEO_OSD_NONE;
@@ -2108,6 +2110,7 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 								0;
 						osd->hud_visible = true;
 						osd->hud_dirty = true;
+						urgent = true;
 						osd->indicator_us =
 							osd_now_us();
 						osd->last_activity_us =
@@ -2186,6 +2189,7 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 				    ev.code == BTN_LEFT)) {
 				int ly = osd_local_y(osd);
 
+				urgent = true;
 				if (ev.value) {
 					bool control = false;
 
@@ -2399,7 +2403,7 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 		if (need_draw) {
 			int64_t now = osd_now_us();
 
-			if (now - osd->last_draw_us >= 30000) {
+			if (urgent || now - osd->last_draw_us >= 30000) {
 				if (want_show || osd->plane_on)
 					osd_draw(osd);
 				else
@@ -2409,4 +2413,18 @@ enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us)
 		}
 	}
 	return action;
+}
+
+void video_osd_wait(struct video_osd *osd, int timeout_ms)
+{
+	struct pollfd pfd;
+
+	if (!osd || osd->input_fd < 0) {
+		(void)poll(NULL, 0, timeout_ms);
+		return;
+	}
+	pfd.fd = osd->input_fd;
+	pfd.events = POLLIN;
+	pfd.revents = 0;
+	(void)poll(&pfd, 1, timeout_ms);
 }

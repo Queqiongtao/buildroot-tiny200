@@ -38,4 +38,7 @@ void video_osd_hide(struct video_osd *osd);
  */
 enum video_osd_action video_osd_poll(struct video_osd *osd, int64_t *seek_us);
 
+/* Sleep up to timeout_ms, waking early when touch input is available. */
+void video_osd_wait(struct video_osd *osd, int timeout_ms);
+
 #endif /* VIDEO_OSD_H */

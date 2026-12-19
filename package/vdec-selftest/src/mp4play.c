@@ -66,6 +66,12 @@ enum play_result {
 	PLAY_RESUME,
 };
 
+/* Last two capture slots still visible/retiring on the primary plane. */
+struct screen_state {
+	int last;
+	int prev;
+};
+
 static void on_signal(int sig)
 {
 	(void)sig;
@@ -128,11 +134,6 @@ struct display {
 	int fill;			/* coded FB: scale to fill, clip padding */
 	int error_reported;
 	int geometry_logged;
-	/*
-	 * A framebuffer retained from the previous seek segment.  It keeps
-	 * the last video frame on screen until the first new frame arrives.
-	 */
-	uint32_t hold_fb;
 	uint32_t fb_ids[VDEC_MAX_CAP_BUFS];
 };
 
@@ -348,17 +349,6 @@ static int display_show(struct display *d, struct vdec_ctx *v, int slot)
 				strerror(errno));
 			d->error_reported = 1;
 		}
-		if (ret == 0 && d->hold_fb) {
-			uint32_t old = d->hold_fb;
-
-			d->hold_fb = 0;
-			if (drmModeRmFB(d->fd, old) < 0)
-				fprintf(stderr, "RmFB seek-hold %u: %s\n", old,
-					strerror(errno));
-			else
-				printf("display: released seek-hold fb %u\n",
-				       old);
-		}
 		return ret;
 	}
 }
@@ -370,12 +360,6 @@ static void display_close(struct display *d, struct vdec_ctx *v)
 	(void)v;
 	if (d->fd < 0)
 		return;
-	if (d->hold_fb) {
-		if (drmModeRmFB(d->fd, d->hold_fb) < 0)
-			fprintf(stderr, "RmFB seek-hold %u: %s\n", d->hold_fb,
-				strerror(errno));
-		d->hold_fb = 0;
-	}
 	for (i = 0; i < VDEC_MAX_CAP_BUFS; i++) {
 		if (d->fb_ids[i]) {
 			if (drmModeRmFB(d->fd, d->fb_ids[i]) < 0)
@@ -385,26 +369,6 @@ static void display_close(struct display *d, struct vdec_ctx *v)
 		}
 	}
 	/* The DRM fd belongs to the player, not to this per-segment view. */
-}
-
-/*
- * Close a seek segment but keep the framebuffer that is currently on the
- * primary plane.  The decoder buffers behind it are released, but the FB's
- * dma-buf reference keeps that one frame alive until the next segment shows
- * its first frame.
- */
-static uint32_t display_close_keep(struct display *d, struct vdec_ctx *v,
-				   int keep_slot)
-{
-	uint32_t keep = 0;
-
-	if (keep_slot >= 0 && keep_slot < VDEC_MAX_CAP_BUFS &&
-	    d->fb_ids[keep_slot]) {
-		keep = d->fb_ids[keep_slot];
-		d->fb_ids[keep_slot] = 0;
-	}
-	display_close(d, v);
-	return keep;
 }
 
 /* ------------------------------------------------------------------ */
@@ -422,6 +386,7 @@ struct audio_player {
 	pthread_mutex_t lock;
 	pthread_cond_t cond;
 	int lock_ready;
+	int opened;
 	int start;
 	int started;
 	int stop;
@@ -431,6 +396,8 @@ struct audio_player {
 
 	uint64_t frames_written;
 	int64_t clock_us;
+	int64_t written_clock_us;
+	int64_t clock_mono_us;
 	int64_t base_us;
 	unsigned int start_index;
 	unsigned int rate;
@@ -502,7 +469,7 @@ static void audio_mixer_setup(struct audio_player *ap)
 
 static void audio_publish_locked(struct audio_player *ap)
 {
-	long delay = pcm_get_delay(ap->pcm);
+	long delay = ap->pcm ? pcm_get_delay(ap->pcm) : 0;
 	uint64_t written = ap->frames_written;
 	int64_t clock;
 
@@ -514,6 +481,9 @@ static void audio_publish_locked(struct audio_player *ap)
 		(int64_t)((written - (uint64_t)delay) * 1000000ULL /
 			  ap->rate);
 	ap->clock_us = clock;
+	ap->written_clock_us = ap->base_us +
+		(int64_t)(written * 1000000ULL / ap->rate);
+	ap->clock_mono_us = now_us();
 }
 
 static int audio_stereo_reserve(struct audio_player *ap, unsigned int frames)
@@ -652,7 +622,8 @@ static void *audio_thread(void *arg)
 	if (!ap->stop && !g_stop) {
 		int tries;
 
-		for (tries = 0; tries < 200; tries++) {
+		for (tries = 0; tries < 200 && !ap->stop && !g_stop;
+		     tries++) {
 			long delay;
 
 			pthread_mutex_lock(&ap->lock);
@@ -672,23 +643,16 @@ out:
 	return NULL;
 }
 
-static int audio_open(struct audio_player *ap, const char *path,
-		      int64_t start_us)
+static int audio_open_decoder(struct audio_player *ap)
 {
 	NeAACDecConfigurationPtr cfg;
 	unsigned long rate = 0;
 	unsigned char channels = 0;
-	struct pcm_config pcm_cfg;
 
-	memset(ap, 0, sizeof(*ap));
-	ap->demux.fd = -1;
-	pthread_mutex_init(&ap->lock, NULL);
-	pthread_cond_init(&ap->cond, NULL);
-	ap->lock_ready = 1;
-
-	if (mp4_audio_open(&ap->demux, path) < 0)
-		return -1;
-
+	if (ap->dec) {
+		NeAACDecClose(ap->dec);
+		ap->dec = NULL;
+	}
 	ap->dec = NeAACDecOpen();
 	if (!ap->dec) {
 		fprintf(stderr, "audio: NeAACDecOpen failed\n");
@@ -711,7 +675,6 @@ static int audio_open(struct audio_player *ap, const char *path,
 		fprintf(stderr, "audio: faad2 config rejected\n");
 		return -1;
 	}
-
 	if ((signed char)NeAACDecInit2(ap->dec, ap->demux.asc,
 				       ap->demux.asc_size, &rate,
 				       &channels) < 0) {
@@ -729,13 +692,23 @@ static int audio_open(struct audio_player *ap, const char *path,
 	}
 	ap->rate = rate;
 	ap->channels = channels;
-	ap->base_us = start_us > 0 ? start_us : 0;
-	if (start_us > 0 && rate) {
-		uint64_t sample = (uint64_t)start_us * rate / 1000000ULL;
-		ap->start_index = (unsigned int)(sample / 1024);
-		if (ap->start_index > ap->demux.samples_count)
-			ap->start_index = ap->demux.samples_count;
-	}
+	return 0;
+}
+
+static int audio_open(struct audio_player *ap, const char *path)
+{
+	struct pcm_config pcm_cfg;
+
+	memset(ap, 0, sizeof(*ap));
+	ap->demux.fd = -1;
+	pthread_mutex_init(&ap->lock, NULL);
+	pthread_cond_init(&ap->cond, NULL);
+	ap->lock_ready = 1;
+
+	if (mp4_audio_open(&ap->demux, path) < 0)
+		return -1;
+	if (audio_open_decoder(ap) < 0)
+		return -1;
 
 	memset(&pcm_cfg, 0, sizeof(pcm_cfg));
 	pcm_cfg.channels = 2;
@@ -758,6 +731,7 @@ static int audio_open(struct audio_player *ap, const char *path,
 
 	printf("audio: AAC %u Hz, %u ch -> ALSA %u Hz stereo\n",
 	       ap->demux.sample_rate, ap->demux.channels, ap->rate);
+	ap->opened = 1;
 	return 0;
 }
 
@@ -794,18 +768,23 @@ static void audio_begin(struct audio_player *ap)
 
 static int64_t audio_clock_us(struct audio_player *ap)
 {
-	int64_t v;
+	int64_t v, t;
 
 	if (!ap)
 		return -1;
+	t = now_us();
 	pthread_mutex_lock(&ap->lock);
-	audio_publish_locked(ap);
 	v = ap->clock_us;
+	if (ap->clock_mono_us > 0 && t > ap->clock_mono_us) {
+		v += t - ap->clock_mono_us;
+		if (v > ap->written_clock_us)
+			v = ap->written_clock_us;
+	}
 	pthread_mutex_unlock(&ap->lock);
 	return v;
 }
 
-static void audio_close(struct audio_player *ap)
+static void audio_stop(struct audio_player *ap)
 {
 	if (!ap)
 		return;
@@ -818,6 +797,47 @@ static void audio_close(struct audio_player *ap)
 		pthread_join(ap->thread, NULL);
 		ap->started = 0;
 	}
+	if (ap->pcm)
+		(void)pcm_stop(ap->pcm);
+}
+
+static int audio_seek(struct audio_player *ap, int64_t start_us)
+{
+	if (!ap || !ap->opened)
+		return -1;
+	audio_stop(ap);
+	if (audio_open_decoder(ap) < 0)
+		return -1;
+	ap->base_us = 0;
+	ap->start_index = 0;
+	if (start_us > 0 && ap->rate) {
+		uint64_t sample = (uint64_t)start_us * ap->rate / 1000000ULL;
+		int64_t sample_us;
+
+		ap->start_index = (unsigned int)(sample / 1024);
+		if (ap->start_index > ap->demux.samples_count)
+			ap->start_index = ap->demux.samples_count;
+		sample_us = (int64_t)ap->start_index * 1024 * 1000000LL /
+			    ap->rate;
+		ap->base_us = sample_us - start_us;
+	}
+	ap->frames_written = 0;
+	ap->clock_us = ap->base_us;
+	ap->written_clock_us = ap->base_us;
+	ap->clock_mono_us = 0;
+	ap->start = 0;
+	ap->stop = 0;
+	ap->done = 0;
+	ap->failed = 0;
+	ap->started = 0;
+	return 0;
+}
+
+static void audio_close(struct audio_player *ap)
+{
+	if (!ap)
+		return;
+	audio_stop(ap);
 	if (ap->pcm) {
 		pcm_close(ap->pcm);
 		ap->pcm = NULL;
@@ -975,6 +995,10 @@ static int control_poll(struct player_control *ctl)
 
 	if (!ctl || !ctl->osd)
 		return 0;
+	if (ctl->exit_req || ctl->seek_req)
+		return -1;
+	if (ctl->pause_req)
+		return 1;
 
 	action = osd_poll_action(ctl->osd, &seek_us);
 	switch (action) {
@@ -993,24 +1017,78 @@ static int control_poll(struct player_control *ctl)
 	}
 }
 
-static unsigned int find_keyframe(const struct mp4_demux *m,
-				  int64_t target_us)
-{
-	unsigned int best = 0;
-	int64_t best_pts = INT64_MIN;
-	unsigned int i;
+struct keyframe_entry {
+	unsigned int index;
+	int64_t pts_us;
+};
 
+struct keyframe_index {
+	struct keyframe_entry *items;
+	unsigned int count;
+};
+
+static int keyframe_cmp(const void *a, const void *b)
+{
+	const struct keyframe_entry *ka = a;
+	const struct keyframe_entry *kb = b;
+
+	if (ka->pts_us < kb->pts_us)
+		return -1;
+	if (ka->pts_us > kb->pts_us)
+		return 1;
+	return ka->index < kb->index ? -1 : ka->index > kb->index;
+}
+
+static int build_keyframe_index(const struct mp4_demux *m,
+				struct keyframe_index *kf)
+{
+	unsigned int i, n = 0;
+
+	memset(kf, 0, sizeof(*kf));
+	kf->items = calloc(m->samples_count ? m->samples_count : 1,
+			   sizeof(*kf->items));
+	if (!kf->items)
+		return -1;
 	for (i = 0; i < m->samples_count; i++) {
 		if (!m->samples[i].sync)
 			continue;
-		if (m->samples[i].pts_us > target_us)
-			continue;
-		if (m->samples[i].pts_us >= best_pts) {
-			best_pts = m->samples[i].pts_us;
-			best = i;
-		}
+		kf->items[n].index = i;
+		kf->items[n].pts_us = m->samples[i].pts_us;
+		n++;
 	}
-	return best;
+	kf->count = n;
+	if (n > 1)
+		qsort(kf->items, n, sizeof(*kf->items), keyframe_cmp);
+	return 0;
+}
+
+static void free_keyframe_index(struct keyframe_index *kf)
+{
+	free(kf->items);
+	kf->items = NULL;
+	kf->count = 0;
+}
+
+static unsigned int find_keyframe(const struct keyframe_index *kf,
+				  const struct mp4_demux *m, int64_t target_us)
+{
+	unsigned int lo = 0, hi, best;
+
+	if (!kf->count)
+		return 0;
+	hi = kf->count;
+	while (lo < hi) {
+		unsigned int mid = lo + (hi - lo) / 2;
+
+		if (kf->items[mid].pts_us <= target_us)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	best = lo ? lo - 1 : 0;
+	if (best >= m->samples_count)
+		best = 0;
+	return kf->items[best].index;
 }
 
 static int64_t mp4_duration_us(const struct mp4_demux *m)
@@ -1054,6 +1132,14 @@ static int64_t play_now_us(struct play_clock *pc)
 	return a;
 }
 
+static void wait_for_input(struct video_osd *osd, int timeout_ms)
+{
+	if (osd)
+		video_osd_wait(osd, timeout_ms);
+	else
+		usleep((useconds_t)timeout_ms * 1000);
+}
+
 static int play_wait_until(int64_t target_us, struct play_clock *pc,
 			   struct player_control *ctl)
 {
@@ -1069,9 +1155,9 @@ static int play_wait_until(int64_t target_us, struct play_clock *pc,
 		if (poll > 0)
 			return 1;
 		if (target_us - now > 20000)
-			usleep(5000);
+			wait_for_input(ctl ? ctl->osd : NULL, 5);
 		else if (target_us - now > 2000)
-			usleep(1000);
+			wait_for_input(ctl ? ctl->osd : NULL, 1);
 		else
 			break;
 	}
@@ -1082,7 +1168,8 @@ static int display_frame(struct display *disp, struct vdec_ctx *vdec,
 			 struct h264_dpb *dpb, int slot, int64_t pts_us,
 			 int64_t origin_us, struct play_clock *pc,
 			 struct player_control *ctl, int64_t start_us,
-			 int held[2], unsigned int *shown)
+			 int held[2], struct screen_state *screen,
+			 unsigned int *shown)
 {
 	int64_t target;
 
@@ -1127,6 +1214,10 @@ static int display_frame(struct display *disp, struct vdec_ctx *vdec,
 		h264_dpb_set_on_screen(dpb, held[1], false);
 	held[1] = held[0];
 	held[0] = slot;
+	if (screen && screen->last != slot) {
+		screen->prev = screen->last;
+		screen->last = slot;
+	}
 	h264_dpb_mark_displayed(dpb, slot);
 	(*shown)++;
 	return 0;
@@ -1142,8 +1233,9 @@ static enum play_result player_pause(struct player_control *ctl,
 
 	ctl->pause_req = 0;
 	video_osd_set_paused(ctl->osd, 1);
+	(void)audio_path;
 	if (audio) {
-		audio_close(audio);
+		audio_stop(audio);
 		pc->audio = NULL;
 	}
 
@@ -1161,7 +1253,7 @@ static enum play_result player_pause(struct player_control *ctl,
 		}
 		if (action == VIDEO_OSD_TOGGLE_PAUSE)
 			break;
-		usleep(20000);
+		video_osd_wait(ctl->osd, 20);
 	}
 	if (g_stop)
 		return PLAY_EXIT;
@@ -1169,62 +1261,63 @@ static enum play_result player_pause(struct player_control *ctl,
 	video_osd_set_paused(ctl->osd, 0);
 	pc->first_shown = 0;
 	*origin_us = ctl->position_us;
-	if (audio && audio_path) {
-		if (audio_open(audio, audio_path, ctl->position_us) == 0 &&
+	if (audio) {
+		if (audio_seek(audio, ctl->position_us) == 0 &&
 		    audio_start(audio) == 0) {
 			pc->audio = audio;
 		} else {
-			audio_close(audio);
+			audio_stop(audio);
 			pc->audio = NULL;
 		}
 	}
 	return PLAY_RESUME;
 }
 
-static enum play_result device_play(struct mp4_demux *m, int drm_fd,
-			    uint32_t crtc_id, unsigned int screen_w,
-			    unsigned int screen_h, int plane_index,
-			    struct audio_player *audio, const char *audio_path,
-			    unsigned int buf_override, int coded_fb,
-			    int fill, unsigned int start_index,
-			    int64_t start_us, struct video_osd *osd,
-			    int64_t *out_position, int64_t *out_seek,
-			    uint32_t *seek_hold_fb, bool preview_only)
+static void control_poll_cb(void *opaque)
 {
-	struct h264_parser parser;
-	struct h264_dpb dpb;
+	(void)control_poll(opaque);
+}
+
+struct stream_info {
+	unsigned int width, height;
+	unsigned int disp_w, disp_h;
+	unsigned int max_ref;
+	unsigned int max_frame_num;
+	unsigned int reorder_depth;
+	unsigned int cap_count;
+	unsigned int cap_buffers;
+};
+
+struct video_session {
 	struct vdec_ctx vdec;
 	struct display disp;
+	struct stream_info info;
+	bool ready;
+};
+
+static int session_open(struct video_session *vs, struct mp4_demux *m,
+			int drm_fd, uint32_t crtc_id,
+			unsigned int screen_w, unsigned int screen_h,
+			int plane_index, unsigned int buf_override,
+			int coded_fb, int fill)
+{
+	struct h264_parser parser;
 	const struct h264_sps *sps0;
 	char video_path[32], media_path[32];
 	unsigned int width, height, cap_count, cap_buffers, max_ref;
-	unsigned int max_frame_num = 16;
-	unsigned int disp_w, disp_h;
-	unsigned int reorder_depth = 2;
-	unsigned int i, decode_count = 0, display_count = 0;
-	unsigned int frame_dur;
-	int64_t slot_pts[VDEC_MAX_CAP_BUFS];
-	int64_t origin_us = start_us > 0 ? start_us : 0;
-	int held[2] = { -1, -1 };
-	struct play_clock pc;
-	struct player_control ctl;
-	enum play_result result = PLAY_END;
-	int rc = -1, out;
+	unsigned int max_frame_num, disp_w, disp_h, reorder_depth;
 
-	memset(slot_pts, 0, sizeof(slot_pts));
-	memset(&pc, 0, sizeof(pc));
-	memset(&ctl, 0, sizeof(ctl));
-	pc.audio = audio;
-	ctl.osd = osd;
-	ctl.position_us = start_us;
+	memset(vs, 0, sizeof(*vs));
+	vs->vdec.video_fd = -1;
+	vs->vdec.media_fd = -1;
+	vs->disp.fd = -1;
 
 	h264_parser_init(&parser);
 	h264_parser_parse_avcc(&parser, m->extradata, m->extradata_size);
-
 	sps0 = first_sps(&parser);
 	if (!sps0) {
 		fprintf(stderr, "no SPS in avcC\n");
-		return PLAY_ERROR;
+		return -1;
 	}
 	h264_dimensions(sps0, &width, &height);
 	width = ALIGN_UP(width, 32);
@@ -1274,48 +1367,49 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 				disp_w, disp_h);
 	}
 
-	frame_dur = m->frame_duration_us ? m->frame_duration_us : 33333;
-	(void)frame_dur;
-
 	printf("video: %ux%u display %ux%u max_ref=%u cap_bufs=%u samples=%u\n",
 	       width, height, disp_w, disp_h, max_ref, cap_count,
 	       m->samples_count);
 
 	if (vdec_find_device(video_path, sizeof(video_path), media_path,
 			     sizeof(media_path)) < 0)
-		return PLAY_ERROR;
+		return -1;
 	printf("device: %s + %s\n", video_path, media_path);
 
-	if (vdec_open(&vdec, video_path, media_path, width, height, cap_count,
-		      2, 512 * 1024) < 0)
-		return PLAY_ERROR;
+	if (vdec_open(&vs->vdec, video_path, media_path, width, height,
+		      cap_count, 2, 512 * 1024) < 0)
+		return -1;
 
-	cap_buffers = vdec.cap_count;
+	cap_buffers = vs->vdec.cap_count;
 	if (cap_buffers < 4) {
 		fprintf(stderr, "vdec: only %u capture buffers, cannot decode\n",
 			cap_buffers);
-		vdec_close(&vdec);
-		return PLAY_ERROR;
+		vdec_close(&vs->vdec);
+		return -1;
 	}
 	if (cap_buffers < cap_count)
-		fprintf(stderr,
-			"vdec: using %u/%u capture buffers (seek hold)\n",
+		fprintf(stderr, "vdec: using %u/%u capture buffers\n",
 			cap_buffers, cap_count);
 
 	printf("capture: %ux%u bpl=%u sizeimage=%u uv_off=%u\n",
-	       vdec.cap_width, vdec.cap_height, vdec.cap_bytesperline,
-	       vdec.cap_sizeimage, vdec.cap_uv_offset);
+	       vs->vdec.cap_width, vs->vdec.cap_height,
+	       vs->vdec.cap_bytesperline, vs->vdec.cap_sizeimage,
+	       vs->vdec.cap_uv_offset);
 
 	if (m->max_sample_size > 512 * 1024) {
 		fprintf(stderr, "max sample %u exceeds output buffer\n",
 			m->max_sample_size);
-		goto out_vdec;
+		vdec_close(&vs->vdec);
+		return -1;
 	}
 
-	if (display_open(&disp, &vdec, drm_fd, crtc_id, screen_w, screen_h,
-			 plane_index, disp_w, disp_h, coded_fb, fill) < 0) {
-		if (coded_fb)
-			goto out_vdec;
+	if (display_open(&vs->disp, &vs->vdec, drm_fd, crtc_id,
+			 screen_w, screen_h, plane_index, disp_w, disp_h,
+			 coded_fb, fill) < 0) {
+		if (coded_fb) {
+			vdec_close(&vs->vdec);
+			return -1;
+		}
 		/*
 		 * A display-sized FB can be rejected when the decoder output
 		 * has a non-32-aligned visible height.  Fall back to the full
@@ -1324,19 +1418,77 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 		 */
 		fprintf(stderr,
 			"display: visible-size FB failed, retrying with coded-fill FB\n");
-		if (display_open(&disp, &vdec, drm_fd, crtc_id, screen_w,
-				 screen_h, plane_index, disp_w, disp_h,
-				 1, 1) < 0)
-			goto out_vdec;
+		if (display_open(&vs->disp, &vs->vdec, drm_fd, crtc_id,
+				 screen_w, screen_h, plane_index, disp_w, disp_h,
+				 1, 1) < 0) {
+			vdec_close(&vs->vdec);
+			return -1;
+		}
 	}
 
-	/* Keep the previous seek frame visible until our first frame lands. */
-	if (seek_hold_fb) {
-		disp.hold_fb = *seek_hold_fb;
-		*seek_hold_fb = 0;
-	}
+	vs->info.width = width;
+	vs->info.height = height;
+	vs->info.disp_w = disp_w;
+	vs->info.disp_h = disp_h;
+	vs->info.max_ref = max_ref;
+	vs->info.max_frame_num = max_frame_num;
+	vs->info.reorder_depth = reorder_depth;
+	vs->info.cap_count = cap_count;
+	vs->info.cap_buffers = cap_buffers;
+	vs->ready = true;
+	return 0;
+}
+
+static enum play_result device_play(struct mp4_demux *m,
+			    struct video_session *vs,
+			    struct audio_player *audio, const char *audio_path,
+			    unsigned int start_index, int64_t start_us,
+			    struct video_osd *osd, int64_t *out_position,
+			    int64_t *out_seek, struct screen_state *screen,
+			    bool preview_only)
+{
+	struct h264_parser parser;
+	struct h264_dpb dpb;
+	struct vdec_ctx *vdec = &vs->vdec;
+	struct display *disp = &vs->disp;
+	unsigned int cap_buffers = vs->info.cap_buffers;
+	unsigned int max_ref = vs->info.max_ref;
+	unsigned int max_frame_num = vs->info.max_frame_num;
+	unsigned int reorder_depth = vs->info.reorder_depth;
+	unsigned int i, decode_count = 0, display_count = 0;
+	int64_t slot_pts[VDEC_MAX_CAP_BUFS];
+	int64_t origin_us = start_us > 0 ? start_us : 0;
+	int held[2] = { -1, -1 };
+	struct play_clock pc;
+	struct player_control ctl;
+	enum play_result result = PLAY_END;
+	int rc = -1, out;
+
+	memset(slot_pts, 0, sizeof(slot_pts));
+	memset(&pc, 0, sizeof(pc));
+	memset(&ctl, 0, sizeof(ctl));
+	pc.audio = audio;
+	ctl.osd = osd;
+	ctl.position_us = start_us;
+
+	h264_parser_init(&parser);
+	h264_parser_parse_avcc(&parser, m->extradata, m->extradata_size);
+
+	if (vdec_reset(vdec) < 0)
+		return PLAY_ERROR;
 
 	h264_dpb_init(&dpb, cap_buffers, max_ref, max_frame_num, reorder_depth);
+	if (screen) {
+		if (screen->last >= 0 && screen->last < (int)cap_buffers)
+			held[0] = screen->last;
+		if (screen->prev >= 0 && screen->prev < (int)cap_buffers &&
+		    screen->prev != held[0])
+			held[1] = screen->prev;
+		if (held[0] >= 0)
+			h264_dpb_reserve_slot(&dpb, held[0]);
+		if (held[1] >= 0)
+			h264_dpb_reserve_slot(&dpb, held[1]);
+	}
 
 	if (start_us <= 0 && m->samples_count) {
 		unsigned int s;
@@ -1346,6 +1498,9 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 			if (m->samples[s].pts_us < origin_us)
 				origin_us = m->samples[s].pts_us;
 	}
+
+	vdec->poll_cb = osd ? control_poll_cb : NULL;
+	vdec->poll_opaque = &ctl;
 
 	if (audio && audio_start(audio) < 0)
 		audio = NULL;
@@ -1434,10 +1589,10 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 
 		if (hdr.idr) {
 			while ((out = h264_dpb_next_output(&dpb, true)) >= 0) {
-				int fr = display_frame(&disp, &vdec, &dpb, out,
+				int fr = display_frame(disp, vdec, &dpb, out,
 						       slot_pts[out], origin_us,
 						       &pc, &ctl, start_us, held,
-						       &display_count);
+						       screen, &display_count);
 
 				if (fr < 0) {
 					result = ctl.exit_req ? PLAY_EXIT :
@@ -1486,7 +1641,7 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 		}
 		slot_pts[slot] = m->samples[i].pts_us;
 
-		if (vdec_decode(&vdec, slot, ts, vcl.data, vcl.size,
+		if (vdec_decode(vdec, slot, ts, vcl.data, vcl.size,
 				&ctrl) < 0) {
 			fprintf(stderr, "decode failed frame %u (%s)\n", i,
 				slice_type_str(hdr.slice_type));
@@ -1498,10 +1653,10 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 		h264_dpb_end_frame(&dpb, &hdr);
 
 		while ((out = h264_dpb_next_output(&dpb, false)) >= 0) {
-			int fr = display_frame(&disp, &vdec, &dpb, out,
+			int fr = display_frame(disp, vdec, &dpb, out,
 					       slot_pts[out], origin_us, &pc,
 					       &ctl, start_us, held,
-					       &display_count);
+					       screen, &display_count);
 
 			if (fr < 0) {
 				result = ctl.exit_req ? PLAY_EXIT :
@@ -1538,10 +1693,10 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 
 	if (!g_stop && !ctl.exit_req) {
 		while ((out = h264_dpb_next_output(&dpb, true)) >= 0) {
-			int fr = display_frame(&disp, &vdec, &dpb, out,
+			int fr = display_frame(disp, vdec, &dpb, out,
 					       slot_pts[out], origin_us, &pc,
 					       &ctl, start_us, held,
-					       &display_count);
+					       screen, &display_count);
 
 			if (fr < 0) {
 				result = ctl.exit_req ? PLAY_EXIT :
@@ -1587,8 +1742,18 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 					*out_seek = ctl.seek_us;
 				goto out_display;
 			}
-			usleep(20000);
+			wait_for_input(osd, 20);
 		}
+	}
+
+	if (ctl.exit_req) {
+		result = PLAY_EXIT;
+	} else if (ctl.seek_req) {
+		result = PLAY_SEEK;
+		if (out_seek)
+			*out_seek = ctl.seek_us;
+	} else if (ctl.pause_req) {
+		result = PLAY_PAUSE;
 	}
 
 	if (preview_only) {
@@ -1608,42 +1773,20 @@ static enum play_result device_play(struct mp4_demux *m, int drm_fd,
 	}
 
 out_display:
+	vdec->poll_cb = NULL;
+	vdec->poll_opaque = NULL;
 	if (out_position)
 		*out_position = ctl.position_us;
-	{
-		uint32_t keep = 0;
-
-		if (result == PLAY_SEEK || result == PLAY_SEEK_PAUSED ||
-		    (result == PLAY_END && osd) ||
-		    (preview_only && result == PLAY_PAUSE)) {
-			if (held[0] >= 0) {
-				keep = display_close_keep(&disp, &vdec,
-							  held[0]);
-			} else if (disp.hold_fb) {
-				keep = disp.hold_fb;
-				disp.hold_fb = 0;
-				display_close(&disp, &vdec);
-			} else {
-				display_close(&disp, &vdec);
-			}
-		} else {
-			display_close(&disp, &vdec);
-		}
-
-		if (keep) {
-			printf("display: hold fb %u\n", keep);
-			if (seek_hold_fb) {
-				*seek_hold_fb = keep;
-			} else if (drmModeRmFB(drm_fd, keep) < 0) {
-				fprintf(stderr, "RmFB seek-hold %u: %s\n",
-					keep, strerror(errno));
-			}
-		} else if (result == PLAY_SEEK) {
-			printf("display: no frame to hold across seek\n");
-		}
+	if ((result == PLAY_SEEK || result == PLAY_SEEK_PAUSED ||
+	     (result == PLAY_END && osd) ||
+	     (preview_only && result == PLAY_PAUSE)) &&
+	    screen && screen->last >= 0 &&
+	    screen->last < (int)vdec->cap_count) {
+		printf("display: hold slot %d fb %u\n", screen->last,
+		       disp->fb_ids[screen->last]);
+	} else if (result == PLAY_SEEK) {
+		printf("display: no frame to hold across seek\n");
 	}
-out_vdec:
-	vdec_close(&vdec);
 	return result;
 }
 
@@ -1657,6 +1800,9 @@ static int play_file(const char *path, int plane_index, int mute,
 {
 	struct mp4_demux video;
 	struct audio_player audio;
+	struct video_session session;
+	struct keyframe_index kf;
+	struct screen_state screen = { -1, -1 };
 	struct video_osd *osd = NULL;
 	drmModeRes *res = NULL;
 	drmModeCrtc *crtc = NULL;
@@ -1668,11 +1814,14 @@ static int play_file(const char *path, int plane_index, int mute,
 	int paused = 0;
 	int64_t paused_seek_us = -1;
 	bool ended = false;
+	bool audio_ready = false;
 	bool return_to_video = false;
 	int rc = -1;
-	uint32_t seek_hold_fb = 0;
 
 	memset(&audio, 0, sizeof(audio));
+	audio.demux.fd = -1;
+	memset(&session, 0, sizeof(session));
+	memset(&kf, 0, sizeof(kf));
 
 	if (mp4_open(&video, path) < 0)
 		return -1;
@@ -1680,6 +1829,10 @@ static int play_file(const char *path, int plane_index, int mute,
 		fprintf(stderr, "%s: not an H.264 MP4\n", path);
 		mp4_close(&video);
 		return -1;
+	}
+	if (build_keyframe_index(&video, &kf) < 0) {
+		fprintf(stderr, "video: cannot index keyframes\n");
+		goto out_video;
 	}
 
 	duration_us = mp4_duration_us(&video);
@@ -1708,6 +1861,12 @@ static int play_file(const char *path, int plane_index, int mute,
 		screen_h = 600;
 	}
 
+	if (session_open(&session, &video, drm_fd, crtc_id, screen_w, screen_h,
+			 plane_index, buf_override, coded_fb, fill) < 0) {
+		fprintf(stderr, "video: cannot open decoder/display\n");
+		goto out_video;
+	}
+
 	if (osd_enabled) {
 		osd = video_osd_open(drm_fd, crtc_id, plane_index,
 				     screen_w, screen_h);
@@ -1724,6 +1883,15 @@ static int play_file(const char *path, int plane_index, int mute,
 		video_osd_set_resolution(osd, video.width, video.height);
 		printf("brightness: software %d%% (backlight not connected)\n",
 		       user_brightness);
+	}
+
+	if (!mute) {
+		if (audio_open(&audio, path) == 0) {
+			audio_ready = true;
+		} else {
+			audio_close(&audio);
+			fprintf(stderr, "playing video without audio\n");
+		}
 	}
 
 	while (!g_stop) {
@@ -1746,14 +1914,11 @@ static int play_file(const char *path, int plane_index, int mute,
 				seek_us = 0;
 				if (osd)
 					video_osd_set_position(osd, target);
-				start_index = find_keyframe(&video, target);
-				result = device_play(&video, drm_fd, crtc_id,
-						     screen_w, screen_h,
-						     plane_index, NULL, NULL,
-						     buf_override, coded_fb,
-						     fill, start_index, target,
-						     osd, &position, &seek_us,
-						     &seek_hold_fb, true);
+				start_index = find_keyframe(&kf, &video, target);
+				result = device_play(&video, &session, NULL, NULL,
+						     start_index, target, osd,
+						     &position, &seek_us,
+						     &screen, true);
 				if (result == PLAY_EXIT) {
 					return_to_video = true;
 					break;
@@ -1805,31 +1970,27 @@ static int play_file(const char *path, int plane_index, int mute,
 					video_osd_set_position(osd, seek);
 				continue;
 			}
-			usleep(20000);
+			wait_for_input(osd, 20);
 			continue;
 		}
 
-		start_index = find_keyframe(&video, start_us);
+		start_index = find_keyframe(&kf, &video, start_us);
 
-		if (!mute) {
-			if (audio_open(&audio, path, start_us) == 0) {
+		if (audio_ready) {
+			if (audio_seek(&audio, start_us) == 0)
 				have_audio = true;
-			} else {
-				audio_close(&audio);
+			else
 				fprintf(stderr,
-					"playing video without audio\n");
-			}
+					"audio: decoder reset failed, continuing silent\n");
 		}
 
-		result = device_play(&video, drm_fd, crtc_id, screen_w,
-				     screen_h, plane_index,
+		result = device_play(&video, &session,
 				     have_audio ? &audio : NULL, path,
-				     buf_override, coded_fb, fill,
 				     start_index, start_us, osd, &position,
-				     &seek_us, &seek_hold_fb, false);
+				     &seek_us, &screen, false);
 
 		if (have_audio)
-			audio_close(&audio);
+			audio_stop(&audio);
 
 		if (osd)
 			video_osd_set_position(osd, position);
@@ -1899,12 +2060,13 @@ static int play_file(const char *path, int plane_index, int mute,
 	rc = 0;
 
 out_video:
-	if (seek_hold_fb && drm_fd >= 0) {
-		if (drmModeRmFB(drm_fd, seek_hold_fb) < 0)
-			fprintf(stderr, "RmFB seek-hold %u: %s\n",
-				seek_hold_fb, strerror(errno));
-		seek_hold_fb = 0;
+	audio_close(&audio);
+	if (session.ready) {
+		display_close(&session.disp, &session.vdec);
+		vdec_close(&session.vdec);
+		session.ready = false;
 	}
+	free_keyframe_index(&kf);
 	user_volume_close();
 	if (osd)
 		video_osd_close(osd);

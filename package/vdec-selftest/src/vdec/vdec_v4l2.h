@@ -9,6 +9,9 @@
  * userspace between decodes — a slot is only QBUFed for the frame decoding
  * into it. OUTPUT (bitstream) buffers are a small round-robin pool, each with
  * a persistent media request fd. Decode is synchronous (one frame in flight).
+ *
+ * The device stays open across seeks; vdec_reset() clears request state so a
+ * new stream segment can reuse the same allocated capture/DRM buffers.
  */
 
 #ifndef _VDEC_V4L2_H_
@@ -44,7 +47,11 @@ struct vdec_ctx {
 	unsigned int cap_bytesperline;
 	unsigned int cap_sizeimage;
 	unsigned int cap_uv_offset;	/* luma plane size */
-	unsigned int slow_threshold_us;	/* 0 = legacy 50ms diagnostic threshold */
+	unsigned int slow_threshold_us;	/* 0 = timing disabled; >0 = log slower */
+
+	/* Optional input/OSD poll callback invoked while waiting for a request. */
+	void (*poll_cb)(void *opaque);
+	void *poll_opaque;
 
 	unsigned int cap_count;
 	struct vdec_cap_buf cap[VDEC_MAX_CAP_BUFS];
@@ -75,9 +82,16 @@ int vdec_open(struct vdec_ctx *v, const char *video_path,
 void vdec_close(struct vdec_ctx *v);
 
 /*
+ * Reset per-stream request state for a seek/restart without reallocating
+ * buffers. All prior decodes must have completed. Returns 0 on success.
+ */
+int vdec_reset(struct vdec_ctx *v);
+
+/*
  * Decode one frame (single slice, raw NAL without start code) into capture
  * slot `cap_slot`, tagging it with `ts` (the DPB reference timestamp).
- * Synchronous; returns 0 when the frame is decoded.
+ * Synchronous; returns 0 when the frame is decoded. While waiting, the
+ * optional poll_cb is called at short intervals so input/OSD stays responsive.
  */
 int vdec_decode(struct vdec_ctx *v, int cap_slot, uint64_t ts,
 		const uint8_t *nal, unsigned int nal_size,

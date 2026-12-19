@@ -62,6 +62,7 @@
 - [变更记录 2026-12-17:OSD 合并为单块全屏半透明层与圆弧连接](changes/2026-12-17-unified-osd-layer.md)
 - [变更记录 2026-12-18:OSD 视觉重构为悬浮卡片与独立竖向胶囊](changes/2026-12-18-floating-osd-redesign.md)
 - [变更记录 2026-12-18:OSD CPU 重绘性能优化（保留全屏单层 ARGB）](changes/2026-12-18-osd-cpu-redraw-opt.md)
+- [变更记录 2026-12-18:播放器链路与会话复用性能优化](changes/2026-12-18-player-perf-session.md)
 
 ## 维护约定
 

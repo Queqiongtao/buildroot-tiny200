@@ -56,6 +56,13 @@ void h264_dpb_init(struct h264_dpb *dpb, int capacity, int max_num_ref_frames,
 		   int max_frame_num, int reorder_depth);
 
 /*
+ * Reserve a capture slot that is still being scanned out from a previous
+ * playback segment. It will not be allocated to a new frame until released
+ * with h264_dpb_set_on_screen(dpb, slot, false).
+ */
+void h264_dpb_reserve_slot(struct h264_dpb *dpb, int slot);
+
+/*
  * Begin a frame: build DPB/ref-list controls from existing references,
  * allocate a slot and a timestamp for the current picture. Returns the slot
  * index (>=0) and sets *ts_out, or -1 on failure (no free slot).

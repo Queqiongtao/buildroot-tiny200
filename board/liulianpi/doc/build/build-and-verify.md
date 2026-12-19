@@ -232,26 +232,22 @@ audio: user volume 60/100
 
 关闭播放器后应回到视频列表；再从首页进入设置页，音量滑杆应保持在 60。
 
-seek 或自然播放结束时，播放器会保留当前正在显示的一帧，串口可见：
+seek 或自然播放结束时，播放器会保留当前正在显示的 capture 槽位；解码器、
+capture buffers、DRM FB 和音频会话跨 seek 复用，不再每次关闭重开 V4L2/DRM/ALSA，
+也不会额外创建 seek-hold FB。串口可见例如：
 
 ```text
-display: hold fb 60
-display: released seek-hold fb 60
+display: hold slot 4 fb 63
 ```
 
-第一行表示旧帧已保留，第二行表示新目标帧已显示并释放旧 FB；这期间不应
-出现视频层黑屏。
+旧帧在其槽位被保留期间不会被新解码覆盖，直到新目标的第一帧显示后才释放；
+这期间不应出现视频层黑屏。连续多次 seek 后 capture buffer 数量、DRM FB 数量
+应保持稳定，不应出现 `RmFB` 错误或 CMA 逐次耗尽。
 
-seek 保留旧帧时，新解码段可能只能拿到 8/9 个 capture buffer，串口会打印：
-
-```text
-display: hold fb 60
-vdec: created only 8/9 buffers for type 1
-vdec: capture buffers 8/9, continuing
-vdec: using 8/9 capture buffers (seek hold)
-```
-
-这是预期的 CMA 复用行为，不应出现 `video: playback error`，也不应退出播放器。
+正常情况下进入播放器只打印一次 `video:` / `device:` / `audio: AAC ...` 初始化行；
+若启动时 CMA 被其他进程占用，仍可能看到 `vdec: created only 8/9 buffers` 和
+`vdec: using 8/9 capture buffers`，这是初始分配不足的降级日志，不应打印
+`video: playback error` 或退出播放器。
 
 暂停状态下拖动进度条或按 `±10 秒`，画面应跳到目标帧并继续保持暂停：
 
@@ -259,7 +255,7 @@ vdec: using 8/9 capture buffers (seek hold)
 - 不从目标位置重新播放音频
 - 串口打印 `paused seek: ... displayed frames`
 - 按播放后从最后 seek 的位置继续
-- 连续多次暂停 seek 不应黑屏或退出
+- 连续多次暂停 seek 不应黑屏、退出或逐次明显变慢
 
 自然播放结束后的预期：
 
@@ -268,16 +264,22 @@ vdec: using 8/9 capture buffers (seek hold)
 - 按播放从 0 秒重新播放
 - 拖动进度条或按 `±10 秒` 预览目标帧并保持暂停
 - 按顶部返回按钮退出并直接回到视频列表
-- 串口可见 `display: hold fb ...`，重播或 seek 显示新帧后可见
-  `display: released seek-hold fb ...`
+- 串口可见 `display: hold slot ... fb ...`；重播或 seek 显示新帧时复用同一组
+  DRM FB，不产生额外 FB
 
-OSD 性能验证要点：
+播放/交互性能验证要点：
 
 - OSD 显示并播放时，串口/画面不应每秒出现明显停顿；时间每秒变化只应触发
   底部进度行局部刷新，顶部栏和按钮不应闪烁或整块重绘
 - 上下滑动调音量/亮度时胶囊轨道和百分比应连续跟手，底部对应百分比同步变化，
-  松手 1.5 秒后胶囊消失
-- 若完成 CPU 局部刷新优化后 OSD 显示时仍持续掉帧，说明瓶颈已变成全屏透明
+  松手 1.5 秒后胶囊消失；胶囊刚触发显示应立即出现
+- 按钮按下/松开、OSD 显示/隐藏等离散事件应立即反馈；连续拖动仍保持 30ms 节流
+- 解码等待期间触摸/按钮仍应响应（V4L2 等待每 10ms 回调一次输入/OSD poll；
+  暂停循环按输入事件唤醒，而不是固定 20ms 睡眠）
+- 连续 20 次以上拖动进度条/`±10秒`/暂停 seek 后响应与帧率应稳定；串口不应
+  反复出现 `video:`/`device:`/`audio: AAC ...` 初始化日志（会话复用）或
+  `vdec: created only` 递减
+- 若 CPU 局部刷新和会话复用后 OSD 显示时仍持续掉帧，说明瓶颈已变成全屏透明
   ARGB 层的显示扫描带宽（60Hz 约 147MB/s），需回到分块小 plane 方案评估
 
 播放器的 stdout/stderr 只写串口 `/dev/ttyS0`；session handoff 期间 UI 不重新

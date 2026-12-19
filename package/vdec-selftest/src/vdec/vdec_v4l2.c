@@ -220,54 +220,6 @@ static int dequeue_buffer(int video_fd, unsigned int type, bool *error)
 	return buffer.index;
 }
 
-static int set_control(int video_fd, int request_fd, unsigned int id,
-		       void *data, unsigned int size)
-{
-	struct v4l2_ext_control control;
-	struct v4l2_ext_controls controls;
-	int rc;
-
-	memset(&control, 0, sizeof(control));
-	memset(&controls, 0, sizeof(controls));
-
-	control.id = id;
-	control.ptr = data;
-	control.size = size;
-
-	controls.controls = &control;
-	controls.count = 1;
-
-	if (request_fd >= 0) {
-		controls.which = V4L2_CTRL_WHICH_REQUEST_VAL;
-		controls.request_fd = request_fd;
-	}
-
-	rc = ioctl(video_fd, VIDIOC_S_EXT_CTRLS, &controls);
-	if (rc < 0) {
-		fprintf(stderr, "vdec: unable to set control %08x: %s\n", id,
-			strerror(errno));
-		return -1;
-	}
-
-	return 0;
-}
-
-static int set_stream(int video_fd, unsigned int type, bool enable)
-{
-	enum v4l2_buf_type buf_type = type;
-	int rc;
-
-	rc = ioctl(video_fd, enable ? VIDIOC_STREAMON : VIDIOC_STREAMOFF,
-		   &buf_type);
-	if (rc < 0) {
-		fprintf(stderr, "vdec: unable to %s stream type %d: %s\n",
-			enable ? "start" : "stop", type, strerror(errno));
-		return -1;
-	}
-
-	return 0;
-}
-
 static int set_frame_controls(int video_fd, int request_fd,
 			      struct vdec_h264_ctrls *c)
 {
@@ -290,13 +242,48 @@ static int set_frame_controls(int video_fd, int request_fd,
 		  offsetof(struct vdec_h264_ctrls, slice_params),
 		  sizeof(c->slice_params) },
 	};
+	struct v4l2_ext_control controls[ARRAY_SIZE(glue)];
+	struct v4l2_ext_controls ext;
 	unsigned int i;
+	int rc;
 
-	for (i = 0; i < ARRAY_SIZE(glue); i++)
-		if (set_control(video_fd, request_fd, glue[i].id,
-				(uint8_t *)c + glue[i].offset,
-				glue[i].size) < 0)
-			return -1;
+	memset(controls, 0, sizeof(controls));
+	for (i = 0; i < ARRAY_SIZE(glue); i++) {
+		controls[i].id = glue[i].id;
+		controls[i].ptr = (uint8_t *)c + glue[i].offset;
+		controls[i].size = glue[i].size;
+	}
+
+	memset(&ext, 0, sizeof(ext));
+	ext.controls = controls;
+	ext.count = ARRAY_SIZE(glue);
+	if (request_fd >= 0) {
+		ext.which = V4L2_CTRL_WHICH_REQUEST_VAL;
+		ext.request_fd = request_fd;
+	}
+
+	rc = ioctl(video_fd, VIDIOC_S_EXT_CTRLS, &ext);
+	if (rc < 0) {
+		fprintf(stderr,
+			"vdec: unable to set frame controls (idx %u): %s\n",
+			ext.error_idx, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
+
+static int set_stream(int video_fd, unsigned int type, bool enable)
+{
+	enum v4l2_buf_type buf_type = type;
+	int rc;
+
+	rc = ioctl(video_fd, enable ? VIDIOC_STREAMON : VIDIOC_STREAMOFF,
+		   &buf_type);
+	if (rc < 0) {
+		fprintf(stderr, "vdec: unable to %s stream type %d: %s\n",
+			enable ? "start" : "stop", type, strerror(errno));
+		return -1;
+	}
 
 	return 0;
 }
@@ -566,6 +553,51 @@ void vdec_close(struct vdec_ctx *v)
 	v->media_fd = -1;
 }
 
+int vdec_reset(struct vdec_ctx *v)
+{
+	unsigned int i;
+	bool need_restart = false;
+
+	for (i = 0; i < v->out_count; i++) {
+		if (v->out[i].request_fd < 0)
+			continue;
+		if (ioctl(v->out[i].request_fd, MEDIA_REQUEST_IOC_REINIT,
+			  NULL) < 0) {
+			fprintf(stderr, "vdec: request %u reinit: %s\n", i,
+				strerror(errno));
+			need_restart = true;
+		}
+	}
+	v->out_next = 0;
+
+	if (need_restart) {
+		/* Cancel any stale queued request and recover the queues. */
+		if (set_stream(v->video_fd, V4L2_BUF_TYPE_VIDEO_OUTPUT,
+			       false) < 0 ||
+		    set_stream(v->video_fd, V4L2_BUF_TYPE_VIDEO_CAPTURE,
+			       false) < 0 ||
+		    set_stream(v->video_fd, V4L2_BUF_TYPE_VIDEO_OUTPUT,
+			       true) < 0 ||
+		    set_stream(v->video_fd, V4L2_BUF_TYPE_VIDEO_CAPTURE,
+			       true) < 0) {
+			fprintf(stderr, "vdec: stream restart failed\n");
+			return -1;
+		}
+		for (i = 0; i < v->out_count; i++) {
+			if (v->out[i].request_fd < 0)
+				continue;
+			if (ioctl(v->out[i].request_fd,
+				  MEDIA_REQUEST_IOC_REINIT, NULL) < 0) {
+				fprintf(stderr,
+					"vdec: request %u reinit after restart: %s\n",
+					i, strerror(errno));
+				return -1;
+			}
+		}
+	}
+	return 0;
+}
+
 static int64_t vdec_now_us(void)
 {
 	struct timespec tsp;
@@ -578,11 +610,12 @@ int vdec_decode(struct vdec_ctx *v, int cap_slot, uint64_t ts,
 		const uint8_t *nal, unsigned int nal_size,
 		struct vdec_h264_ctrls *ctrls)
 {
-	struct timeval tv = { 0, 300000 };
 	unsigned int out_index = v->out_next;
 	int request_fd = v->out[out_index].request_fd;
-	fd_set except_fds;
 	bool src_error = false, dst_error = false;
+	bool time_it = v->slow_threshold_us > 0;
+	int64_t t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0;
+	int wait_slices = 30;
 	int rc;
 
 	if (cap_slot < 0 || (unsigned int)cap_slot >= v->cap_count)
@@ -599,13 +632,15 @@ int vdec_decode(struct vdec_ctx *v, int cap_slot, uint64_t ts,
 	ctrls->slice_params.size = nal_size;
 	ctrls->slice_params.start_byte_offset = 0;
 
-	int64_t t0 = vdec_now_us(), t1, t2, t3, t4;
+	if (time_it)
+		t0 = vdec_now_us();
 
 	rc = set_frame_controls(v->video_fd, request_fd, ctrls);
 	if (rc < 0)
 		return -1;
 
-	t1 = vdec_now_us();
+	if (time_it)
+		t1 = vdec_now_us();
 
 	rc = queue_buffer(v->video_fd, request_fd, V4L2_BUF_TYPE_VIDEO_OUTPUT,
 			  ts, out_index, nal_size);
@@ -617,7 +652,8 @@ int vdec_decode(struct vdec_ctx *v, int cap_slot, uint64_t ts,
 	if (rc < 0)
 		goto error_reinit;
 
-	t2 = vdec_now_us();
+	if (time_it)
+		t2 = vdec_now_us();
 
 	rc = ioctl(request_fd, MEDIA_REQUEST_IOC_QUEUE, NULL);
 	if (rc < 0) {
@@ -626,21 +662,37 @@ int vdec_decode(struct vdec_ctx *v, int cap_slot, uint64_t ts,
 		goto error_reinit;
 	}
 
-	t3 = vdec_now_us();
+	if (time_it)
+		t3 = vdec_now_us();
 
-	FD_ZERO(&except_fds);
-	FD_SET(request_fd, &except_fds);
+	for (;;) {
+		struct timeval tv = { 0, 10000 };
+		fd_set except_fds;
 
-	rc = select(request_fd + 1, NULL, NULL, &except_fds, &tv);
-	if (rc <= 0) {
-		fprintf(stderr, "vdec: %s waiting for media request\n",
-			rc == 0 ? "timeout" : "error");
-		return -1;
+		FD_ZERO(&except_fds);
+		FD_SET(request_fd, &except_fds);
+		rc = select(request_fd + 1, NULL, NULL, &except_fds, &tv);
+		if (rc > 0)
+			break;
+		if (rc < 0 && errno != EINTR) {
+			fprintf(stderr,
+				"vdec: error waiting for media request: %s\n",
+				strerror(errno));
+			return -1;
+		}
+		if (v->poll_cb)
+			v->poll_cb(v->poll_opaque);
+		if (--wait_slices <= 0) {
+			fprintf(stderr,
+				"vdec: timeout waiting for media request\n");
+			(void)vdec_reset(v);
+			return -1;
+		}
 	}
 
-	t4 = vdec_now_us();
-	if (t4 - t0 > (v->slow_threshold_us ?
-		       v->slow_threshold_us : 50000))
+	if (time_it)
+		t4 = vdec_now_us();
+	if (time_it && t4 - t0 > v->slow_threshold_us)
 		fprintf(stderr, "vdec: slow breakdown ctrl=%lld qbuf=%lld reqq=%lld wait=%lld us\n",
 			(long long)(t1 - t0), (long long)(t2 - t1),
 			(long long)(t3 - t2), (long long)(t4 - t3));

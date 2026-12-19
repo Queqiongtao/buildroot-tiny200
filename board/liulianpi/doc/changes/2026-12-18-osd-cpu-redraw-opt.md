@@ -4,6 +4,8 @@
 - 主题：修复悬浮 OSD 显示时播放器明显卡顿；保留全屏单层 ARGB overlay，优化 CPU 重绘路径
 - 关联包：`package/vdec-selftest`
 - 前置记录：[2026-12-18 悬浮卡片与独立竖向胶囊](2026-12-18-floating-osd-redesign.md)
+- 后续：播放器主链路/重复 seek 会话复用见
+  [2026-12-18 播放器链路与会话复用性能优化](2026-12-18-player-perf-session.md)
 
 ## 现象与原因
 

@@ -27,6 +27,19 @@ static void free_if_done(struct h264_dpb_pic *p)
 		p->used = false;
 }
 
+void h264_dpb_reserve_slot(struct h264_dpb *dpb, int slot)
+{
+	struct h264_dpb_pic *p;
+
+	if (slot < 0 || slot >= dpb->capacity)
+		return;
+	p = &dpb->pics[slot];
+	memset(p, 0, sizeof(*p));
+	p->used = true;
+	p->slot = slot;
+	p->on_screen = true;
+}
+
 static int find_free_slot(struct h264_dpb *dpb)
 {
 	int i;
