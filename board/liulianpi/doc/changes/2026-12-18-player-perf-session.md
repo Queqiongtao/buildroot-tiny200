@@ -4,6 +4,8 @@
 - 主题：降低播放期间每帧 CPU/系统调用开销，提升触摸/OSD 响应，并让多次拖动进度条/seek 复用解码与音频会话
 - 关联包：`package/vdec-selftest`
 - 前置记录：[2026-12-18 OSD CPU 重绘性能优化](2026-12-18-osd-cpu-redraw-opt.md)
+- 后续：几何预计算、内核 control helper 扩容、音频清理和进度行拆分见
+  [2026-12-19 播放器微优化](2026-12-19-player-micro-opt.md)
 
 ## 原因
 

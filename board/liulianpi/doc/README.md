@@ -63,6 +63,8 @@
 - [变更记录 2026-12-18:OSD 视觉重构为悬浮卡片与独立竖向胶囊](changes/2026-12-18-floating-osd-redesign.md)
 - [变更记录 2026-12-18:OSD CPU 重绘性能优化（保留全屏单层 ARGB）](changes/2026-12-18-osd-cpu-redraw-opt.md)
 - [变更记录 2026-12-18:播放器链路与会话复用性能优化](changes/2026-12-18-player-perf-session.md)
+- [变更记录 2026-12-19:播放器微优化（几何预计算、内核 control helper、进度行拆分）](changes/2026-12-19-player-micro-opt.md)
+- [变更记录 2026-12-19:修复 seek 后首帧乱码（跨段 DPB 时间戳重复）](changes/2026-12-19-fix-seek-timestamp.md)
 
 ## 维护约定
 

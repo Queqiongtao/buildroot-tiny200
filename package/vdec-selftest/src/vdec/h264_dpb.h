@@ -55,6 +55,10 @@ struct h264_dpb {
 void h264_dpb_init(struct h264_dpb *dpb, int capacity, int max_num_ref_frames,
 		   int max_frame_num, int reorder_depth);
 
+/* Preserve reference-timestamp uniqueness across seek segments. */
+void h264_dpb_set_ts_counter(struct h264_dpb *dpb, uint64_t counter);
+uint64_t h264_dpb_get_ts_counter(const struct h264_dpb *dpb);
+
 /*
  * Reserve a capture slot that is still being scanned out from a previous
  * playback segment. It will not be allocated to a new frame until released

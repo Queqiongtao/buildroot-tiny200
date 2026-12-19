@@ -134,10 +134,12 @@ struct display {
 	int fill;			/* coded FB: scale to fill, clip padding */
 	int error_reported;
 	int geometry_logged;
+	unsigned int plane_x, plane_y, plane_w, plane_h;
 	uint32_t fb_ids[VDEC_MAX_CAP_BUFS];
 };
 
 static void display_close(struct display *d, struct vdec_ctx *v);
+static void display_compute_geometry(struct display *d);
 
 static const char *display_mode_name(const struct display *d)
 {
@@ -237,18 +239,17 @@ static int display_open(struct display *d, struct vdec_ctx *v,
 	printf("display: plane %u crtc %u screen %ux%u fb %ux%u src %ux%u (%s FB)\n",
 	       d->plane_id, d->crtc_id, d->screen_w, d->screen_h,
 	       d->fb_w, d->fb_h, d->src_w, d->src_h, display_mode_name(d));
+	display_compute_geometry(d);
 	return 0;
 }
 
-static int display_show(struct display *d, struct vdec_ctx *v, int slot)
+static void display_compute_geometry(struct display *d)
 {
 	unsigned int disp_w = d->disp_w, disp_h = d->disp_h;
 	unsigned int src_w = d->src_w, src_h = d->src_h;
 	unsigned int dst_w = disp_w, dst_h = disp_h;
 	unsigned int dst_x = 0, dst_y = 0;
 	unsigned int plane_w, plane_h;
-
-	(void)v;
 
 	/*
 	 * Fit the *container* display size to the panel, not the coded size.
@@ -327,6 +328,10 @@ static int display_show(struct display *d, struct vdec_ctx *v, int slot)
 			plane_h = 1;
 	}
 
+	d->plane_x = dst_x;
+	d->plane_y = dst_y;
+	d->plane_w = plane_w;
+	d->plane_h = plane_h;
 	if (!d->geometry_logged) {
 		fprintf(stderr,
 			"display: src %ux%u -> content %ux%u+%u+%u, plane %ux%u (%s FB, screen %ux%u)\n",
@@ -335,22 +340,24 @@ static int display_show(struct display *d, struct vdec_ctx *v, int slot)
 			d->screen_w, d->screen_h);
 		d->geometry_logged = 1;
 	}
+}
 
-	{
-		int ret;
+static int display_show(struct display *d, struct vdec_ctx *v, int slot)
+{
+	int ret;
 
-		ret = drmModeSetPlane(d->fd, d->plane_id, d->crtc_id,
-				      d->fb_ids[slot], 0, dst_x, dst_y,
-				      plane_w, plane_h, 0, 0,
-				      src_w << 16, src_h << 16);
-		if (ret < 0 && !d->error_reported) {
-			fprintf(stderr, "SetPlane %ux%u+%u+%u: %s\n",
-				plane_w, plane_h, dst_x, dst_y,
-				strerror(errno));
-			d->error_reported = 1;
-		}
-		return ret;
+	(void)v;
+	ret = drmModeSetPlane(d->fd, d->plane_id, d->crtc_id,
+			      d->fb_ids[slot], 0, d->plane_x, d->plane_y,
+			      d->plane_w, d->plane_h, 0, 0,
+			      d->src_w << 16, d->src_h << 16);
+	if (ret < 0 && !d->error_reported) {
+		fprintf(stderr, "SetPlane %ux%u+%u+%u: %s\n",
+			d->plane_w, d->plane_h, d->plane_x, d->plane_y,
+			strerror(errno));
+		d->error_reported = 1;
 	}
+	return ret;
 }
 
 static void display_close(struct display *d, struct vdec_ctx *v)
@@ -387,6 +394,7 @@ struct audio_player {
 	pthread_cond_t cond;
 	int lock_ready;
 	int opened;
+	int pcm_active;
 	int start;
 	int started;
 	int stop;
@@ -467,7 +475,7 @@ static void audio_mixer_setup(struct audio_player *ap)
 	}
 }
 
-static void audio_publish_locked(struct audio_player *ap)
+static long audio_publish_locked(struct audio_player *ap)
 {
 	long delay = ap->pcm ? pcm_get_delay(ap->pcm) : 0;
 	uint64_t written = ap->frames_written;
@@ -484,6 +492,7 @@ static void audio_publish_locked(struct audio_player *ap)
 	ap->written_clock_us = ap->base_us +
 		(int64_t)(written * 1000000ULL / ap->rate);
 	ap->clock_mono_us = now_us();
+	return delay;
 }
 
 static int audio_stereo_reserve(struct audio_player *ap, unsigned int frames)
@@ -614,7 +623,8 @@ static void *audio_thread(void *arg)
 
 		pthread_mutex_lock(&ap->lock);
 		ap->frames_written += frames;
-		audio_publish_locked(ap);
+		ap->pcm_active = 1;
+		(void)audio_publish_locked(ap);
 		pthread_mutex_unlock(&ap->lock);
 	}
 
@@ -627,8 +637,7 @@ static void *audio_thread(void *arg)
 			long delay;
 
 			pthread_mutex_lock(&ap->lock);
-			audio_publish_locked(ap);
-			delay = pcm_get_delay(ap->pcm);
+			delay = audio_publish_locked(ap);
 			pthread_mutex_unlock(&ap->lock);
 			if (delay <= 0)
 				break;
@@ -797,8 +806,10 @@ static void audio_stop(struct audio_player *ap)
 		pthread_join(ap->thread, NULL);
 		ap->started = 0;
 	}
-	if (ap->pcm)
+	if (ap->pcm && ap->pcm_active) {
 		(void)pcm_stop(ap->pcm);
+		ap->pcm_active = 0;
+	}
 }
 
 static int audio_seek(struct audio_player *ap, int64_t start_us)
@@ -822,6 +833,7 @@ static int audio_seek(struct audio_player *ap, int64_t start_us)
 		ap->base_us = sample_us - start_us;
 	}
 	ap->frames_written = 0;
+	ap->pcm_active = 0;
 	ap->clock_us = ap->base_us;
 	ap->written_clock_us = ap->base_us;
 	ap->clock_mono_us = 0;
@@ -1292,6 +1304,7 @@ struct video_session {
 	struct vdec_ctx vdec;
 	struct display disp;
 	struct stream_info info;
+	uint64_t ts_counter;
 	bool ready;
 };
 
@@ -1478,6 +1491,7 @@ static enum play_result device_play(struct mp4_demux *m,
 		return PLAY_ERROR;
 
 	h264_dpb_init(&dpb, cap_buffers, max_ref, max_frame_num, reorder_depth);
+	h264_dpb_set_ts_counter(&dpb, vs->ts_counter);
 	if (screen) {
 		if (screen->last >= 0 && screen->last < (int)cap_buffers)
 			held[0] = screen->last;
@@ -1773,6 +1787,7 @@ static enum play_result device_play(struct mp4_demux *m,
 	}
 
 out_display:
+	vs->ts_counter = h264_dpb_get_ts_counter(&dpb);
 	vdec->poll_cb = NULL;
 	vdec->poll_opaque = NULL;
 	if (out_position)
@@ -1865,6 +1880,17 @@ static int play_file(const char *path, int plane_index, int mute,
 			 plane_index, buf_override, coded_fb, fill) < 0) {
 		fprintf(stderr, "video: cannot open decoder/display\n");
 		goto out_video;
+	}
+	{
+		const char *slow = getenv("MP4PLAY_SLOW_US");
+
+		if (slow) {
+			int us = atoi(slow);
+
+			if (us > 0)
+				session.vdec.slow_threshold_us =
+					(unsigned int)us;
+		}
 	}
 
 	if (osd_enabled) {

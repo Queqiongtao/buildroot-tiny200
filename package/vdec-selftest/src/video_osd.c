@@ -163,6 +163,9 @@ enum osd_damage_kind {
 	OSD_DMG_NONE = 0,
 	OSD_DMG_TOP,
 	OSD_DMG_PROGRESS,
+	OSD_DMG_PROGRESS_LEFT,
+	OSD_DMG_PROGRESS_BAR,
+	OSD_DMG_PROGRESS_RIGHT,
 	OSD_DMG_CONTROLS,
 	OSD_DMG_STATUS_LEFT,
 	OSD_DMG_STATUS_RIGHT,
@@ -260,6 +263,9 @@ struct video_osd {
 	int64_t duration_us;
 	int64_t position_us;
 	int64_t preview_us;
+	bool progress_geom_valid;
+	int progress_cur_w;
+	int progress_total_w;
 	int64_t last_activity_us;
 	int64_t last_draw_us;
 };
@@ -689,18 +695,25 @@ static void format_time(int64_t us, char *buf, size_t len)
 			 (long long)s);
 }
 
+static void progress_time_widths(int64_t shown, int64_t duration,
+				  int *cur_w, int *total_w)
+{
+	char cur[32], total[32];
+
+	format_time(shown, cur, sizeof(cur));
+	format_time(duration, total, sizeof(total));
+	*cur_w = (int)strlen(cur) * OSD_GLYPH_W;
+	*total_w = (int)strlen(total) * OSD_GLYPH_W;
+}
+
 static int bottom_progress_geometry(const struct video_osd *osd,
 				    int64_t shown, int64_t duration,
 				    int *bar_x, int *bar_w)
 {
-	char cur[32], total[32];
 	int cur_w, total_w, x, w;
 
 	(void)osd;
-	format_time(shown, cur, sizeof(cur));
-	format_time(duration, total, sizeof(total));
-	cur_w = (int)strlen(cur) * OSD_GLYPH_W;
-	total_w = (int)strlen(total) * OSD_GLYPH_W;
+	progress_time_widths(shown, duration, &cur_w, &total_w);
 	x = BOTTOM_INNER_X + cur_w + BOTTOM_PROGRESS_GAP;
 	w = (BOTTOM_INNER_R - total_w - BOTTOM_PROGRESS_GAP) - x;
 	if (w < 32)
@@ -712,22 +725,42 @@ static int bottom_progress_geometry(const struct video_osd *osd,
 	return w;
 }
 
-static void draw_bottom_progress(struct video_osd *osd, int64_t shown,
-				 int64_t duration)
+static void osd_record_progress_geometry(struct video_osd *osd, int64_t shown,
+					 int64_t duration)
 {
-	char cur[32], total[32];
 	int cur_w, total_w;
+
+	progress_time_widths(shown, duration, &cur_w, &total_w);
+	osd->progress_cur_w = cur_w;
+	osd->progress_total_w = total_w;
+	osd->progress_geom_valid = true;
+}
+
+static void draw_bottom_time_left(struct video_osd *osd, int64_t shown)
+{
+	char cur[32];
+
+	format_time(shown, cur, sizeof(cur));
+	draw_text(osd, cur, BOTTOM_INNER_X, BOTTOM_TIME_Y, TEXT);
+}
+
+static void draw_bottom_time_right(struct video_osd *osd, int64_t duration)
+{
+	char total[32];
+	int total_w;
+
+	format_time(duration, total, sizeof(total));
+	total_w = (int)strlen(total) * OSD_GLYPH_W;
+	draw_text(osd, total, BOTTOM_INNER_R - total_w, BOTTOM_TIME_Y,
+		  TEXT_DIM);
+}
+
+static void draw_bottom_bar(struct video_osd *osd, int64_t shown,
+			    int64_t duration)
+{
 	int bar_x, bar_w;
 	int track_y, cy, fill, knob;
 	int64_t total_us = duration > 0 ? duration : 1;
-
-	format_time(shown, cur, sizeof(cur));
-	format_time(duration, total, sizeof(total));
-	cur_w = (int)strlen(cur) * OSD_GLYPH_W;
-	total_w = (int)strlen(total) * OSD_GLYPH_W;
-	draw_text(osd, cur, BOTTOM_INNER_X, BOTTOM_TIME_Y, TEXT);
-	draw_text(osd, total, BOTTOM_INNER_R - total_w, BOTTOM_TIME_Y,
-		  TEXT_DIM);
 
 	bottom_progress_geometry(osd, shown, duration, &bar_x, &bar_w);
 	cy = BOTTOM_TIME_Y + 12;
@@ -748,6 +781,14 @@ static void draw_bottom_progress(struct video_osd *osd, int64_t shown,
 	fill_circle(osd, knob, cy, 9, 0x333d8bff);
 	fill_circle(osd, knob, cy, 7, TEXT);
 	fill_circle(osd, knob, cy, 3, ACCENT);
+}
+
+static void draw_bottom_progress(struct video_osd *osd, int64_t shown,
+				 int64_t duration)
+{
+	draw_bottom_time_left(osd, shown);
+	draw_bottom_time_right(osd, duration);
+	draw_bottom_bar(osd, shown, duration);
 }
 
 static int hud_level(const struct video_osd *osd)
@@ -1105,6 +1146,7 @@ static void osd_render_bottom_full(struct video_osd *osd, uint32_t *dst)
 	canvas.pixels = dst + (size_t)bottom_y * osd->stride;
 	canvas.canvas_h = BOTTOM_H;
 	osd_render_foreground(&canvas, shown, duration);
+	osd_record_progress_geometry(osd, shown, duration);
 }
 
 static void osd_render_rail_full(struct video_osd *osd, uint32_t *dst,
@@ -1163,6 +1205,43 @@ static struct osd_rect osd_damage_rect(const struct video_osd *osd, int kind)
 		r.w = BOTTOM_W - 48;
 		r.h = 30;
 		break;
+	case OSD_DMG_PROGRESS_LEFT:
+	case OSD_DMG_PROGRESS_RIGHT: {
+		int64_t shown = osd->seeking ? osd->preview_us :
+						  osd->position_us;
+		int64_t duration = osd->duration_us > 0 ?
+					   osd->duration_us : 1;
+		int cur_w, total_w;
+		int width;
+
+		progress_time_widths(shown, duration, &cur_w, &total_w);
+		if (kind == OSD_DMG_PROGRESS_LEFT) {
+			r.x = BOTTOM_INNER_X - 2;
+			width = cur_w;
+		} else {
+			width = total_w;
+			r.x = BOTTOM_INNER_R - width - 2;
+		}
+		r.y = bottom_y + BOTTOM_TIME_Y - 2;
+		r.w = width + 4;
+		r.h = OSD_GLYPH_H + 6;
+		break;
+	}
+	case OSD_DMG_PROGRESS_BAR: {
+		int64_t shown = osd->seeking ? osd->preview_us :
+						  osd->position_us;
+		int64_t duration = osd->duration_us > 0 ?
+					   osd->duration_us : 1;
+		int bar_x, bar_w;
+
+		bottom_progress_geometry(osd, shown, duration, &bar_x,
+					 &bar_w);
+		r.x = bar_x - 11;
+		r.y = bottom_y + BOTTOM_TIME_Y + 1;
+		r.w = bar_w + 23;
+		r.h = BOTTOM_PROGRESS_H + 17;
+		break;
+	}
 	case OSD_DMG_CONTROLS:
 		r.x = BTN_BACK_X - 34;
 		r.y = bottom_y + BTN_CY - 40;
@@ -1229,6 +1308,9 @@ static void osd_render_damage_rect(struct video_osd *osd, uint32_t *dst,
 		draw_top_bar(&canvas);
 		break;
 	case OSD_DMG_PROGRESS:
+	case OSD_DMG_PROGRESS_LEFT:
+	case OSD_DMG_PROGRESS_BAR:
+	case OSD_DMG_PROGRESS_RIGHT:
 	case OSD_DMG_CONTROLS:
 	case OSD_DMG_STATUS_LEFT:
 	case OSD_DMG_STATUS_RIGHT: {
@@ -1248,17 +1330,25 @@ static void osd_render_damage_rect(struct video_osd *osd, uint32_t *dst,
 		canvas.canvas_h = BOTTOM_H;
 		osd_set_clip(&canvas, r->x, r->y - bottom_y,
 			     r->x + r->w, r->y - bottom_y + r->h);
-		if (r->kind == OSD_DMG_PROGRESS)
+		if (r->kind == OSD_DMG_PROGRESS) {
 			draw_bottom_progress(&canvas, shown, duration);
-		else if (r->kind == OSD_DMG_CONTROLS)
+			osd_record_progress_geometry(osd, shown, duration);
+		} else if (r->kind == OSD_DMG_PROGRESS_LEFT) {
+			draw_bottom_time_left(&canvas, shown);
+		} else if (r->kind == OSD_DMG_PROGRESS_BAR) {
+			draw_bottom_bar(&canvas, shown, duration);
+		} else if (r->kind == OSD_DMG_PROGRESS_RIGHT) {
+			draw_bottom_time_right(&canvas, duration);
+		} else if (r->kind == OSD_DMG_CONTROLS) {
 			draw_transport_controls(&canvas);
-		else if (r->kind == OSD_DMG_STATUS_LEFT)
+		} else if (r->kind == OSD_DMG_STATUS_LEFT) {
 			draw_status_readout(&canvas, true,
 					    osd_icon_volume_up, osd->volume);
-		else
+		} else {
 			draw_status_readout(&canvas, false,
 					    osd_icon_brightness,
 					    osd->brightness);
+		}
 		break;
 	}
 	case OSD_DMG_HUD_LEFT_FULL:
@@ -1397,9 +1487,29 @@ static void osd_fill_damage_rects(struct video_osd *osd,
 	if (osd->visible) {
 		if (osd->top_dirty)
 			cur[(*cur_n)++] = osd_damage_rect(osd, OSD_DMG_TOP);
-		if (osd->progress_dirty)
-			cur[(*cur_n)++] = osd_damage_rect(osd,
-							  OSD_DMG_PROGRESS);
+		if (osd->progress_dirty) {
+			int64_t shown = osd->seeking ? osd->preview_us :
+							  osd->position_us;
+			int64_t duration = osd->duration_us > 0 ?
+						   osd->duration_us : 1;
+			int cur_w, total_w;
+
+			progress_time_widths(shown, duration, &cur_w,
+					      &total_w);
+			if (osd->progress_geom_valid &&
+			    osd->progress_cur_w == cur_w &&
+			    osd->progress_total_w == total_w) {
+				cur[(*cur_n)++] = osd_damage_rect(
+					osd, OSD_DMG_PROGRESS_LEFT);
+				cur[(*cur_n)++] = osd_damage_rect(
+					osd, OSD_DMG_PROGRESS_BAR);
+				cur[(*cur_n)++] = osd_damage_rect(
+					osd, OSD_DMG_PROGRESS_RIGHT);
+			} else {
+				cur[(*cur_n)++] = osd_damage_rect(
+					osd, OSD_DMG_PROGRESS);
+			}
+		}
 		if (osd->controls_dirty)
 			cur[(*cur_n)++] = osd_damage_rect(osd,
 							  OSD_DMG_CONTROLS);

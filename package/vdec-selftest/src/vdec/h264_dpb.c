@@ -21,6 +21,16 @@ void h264_dpb_init(struct h264_dpb *dpb, int capacity, int max_num_ref_frames,
 	dpb->cur = -1;
 }
 
+void h264_dpb_set_ts_counter(struct h264_dpb *dpb, uint64_t counter)
+{
+	dpb->ts_counter = counter;
+}
+
+uint64_t h264_dpb_get_ts_counter(const struct h264_dpb *dpb)
+{
+	return dpb->ts_counter;
+}
+
 static void free_if_done(struct h264_dpb_pic *p)
 {
 	if (!p->in_dpb && !p->needed_for_output && !p->on_screen)
